@@ -162,7 +162,33 @@
             }
             
             @page { margin: 15mm; size: auto; }
+
+            /* バックアップPDF印刷モード（PC表示・A4横向き固定） */
+            body.printing-backup > *:not(#backup-print-area) { display: none !important; }
+            body.printing-backup #backup-print-area {
+                display: block !important;
+                position: static !important;
+                width: 100% !important;
+                background: #ffffff !important;
+                color: #1f2937 !important;
+            }
+            .print-page {
+                page-break-after: always;
+                break-after: page;
+                width: 100%;
+                height: 185mm;
+                display: flex;
+                flex-direction: column;
+                box-sizing: border-box;
+                padding: 2mm;
+            }
+            .print-page:last-child {
+                page-break-after: auto;
+                break-after: auto;
+            }
         }
+        @page backup-landscape { size: A4 landscape; margin: 10mm; }
+        body.printing-backup #backup-print-area { page: backup-landscape; }
     </style>
 </head>
 <body class="w-screen h-screen flex flex-col select-none relative mode-desktop">
@@ -411,7 +437,7 @@
                         </div>
                         <div class="flex-1">
                             <label class="text-[9px] font-bold text-gray-500 block mb-0.5">教科・内容</label>
-                            <input type="text" id="wp-modal-sub" list="sub-list" class="w-full bg-transparent border-b border-gray-300 px-0.5 py-0.5 text-xs outline-none focus:border-[#4a5f73] font-bold text-gray-800" oninput="window.updateWpModalUnitPlanOptions()" onchange="window.updateWpModalUnitPlanOptions()">
+                            <textarea id="wp-modal-sub" rows="1" class="w-full bg-transparent border-b border-gray-300 px-0.5 py-0.5 text-xs outline-none focus:border-[#4a5f73] font-bold text-gray-800 resize-none overflow-hidden whitespace-pre-wrap break-words leading-snug" oninput="this.style.height='auto'; this.style.height=this.scrollHeight+'px'; window.updateWpModalUnitPlanOptions()" onchange="window.updateWpModalUnitPlanOptions()"></textarea>
                         </div>
                     </div>
                     <div id="wp-modal-unit-plan-area" class="mt-2 border-t border-gray-200 pt-2">
@@ -738,7 +764,7 @@
                     <p class="text-[10px] sm:text-xs text-gray-500 mb-3">すべてのデータ（予定、設定、メモなど）をファイルとしてバックアップしたり、バックアップファイルから復元したりできます。</p>
                     
                     <div class="flex flex-col sm:flex-row gap-3">
-                        <button onclick="window.exportData()" class="flex-1 px-3 py-2 bg-purple-50 text-purple-700 rounded text-xs font-bold hover:bg-purple-100 transition border border-purple-200 shadow-sm flex items-center justify-center gap-1.5">
+                        <button onclick="window.openBackupModal()" class="flex-1 px-3 py-2 bg-purple-50 text-purple-700 rounded text-xs font-bold hover:bg-purple-100 transition border border-purple-200 shadow-sm flex items-center justify-center gap-1.5">
                             <i class="fas fa-download"></i> データをバックアップ
                         </button>
                         
@@ -755,6 +781,56 @@
         </div>
 
     </main>
+
+    <!-- バックアップ形式選択モーダル -->
+    <div id="backup-modal" class="fixed inset-0 bg-black/40 z-[160] hidden justify-center items-center backdrop-blur-sm" onmousedown="if(event.target === this) window.closeBackupModal()">
+        <div class="bg-white rounded-xl shadow-2xl p-4 w-[95%] max-w-md modal-animate border border-gray-200 flex flex-col gap-3">
+            <div class="flex justify-between items-center border-b border-gray-200 pb-2">
+                <h3 class="font-bold text-sm text-[#4a5f73]"><i class="fas fa-database text-purple-500 mr-1.5"></i>バックアップ形式を選択</h3>
+                <button onclick="window.closeBackupModal()" class="text-gray-400 hover:text-gray-700 w-6 h-6 flex justify-center items-center rounded-full hover:bg-gray-200 transition"><i class="fas fa-times"></i></button>
+            </div>
+
+            <!-- CSV形式 -->
+            <div class="border border-gray-200 rounded-lg p-3 bg-gray-50">
+                <div class="font-bold text-xs text-gray-800 mb-1"><i class="fas fa-file-csv text-green-600 mr-1.5"></i>CSV形式で保存</div>
+                <p class="text-[10px] text-gray-500 mb-2">予定・タスク・授業データをExcel等で開ける一覧表（.csv）として保存します。</p>
+                <button onclick="window.exportCSV()" class="w-full py-1.5 bg-green-600 text-white rounded text-xs font-bold hover:bg-green-700 transition shadow-sm">
+                    <i class="fas fa-download mr-1"></i> CSVをダウンロード
+                </button>
+            </div>
+
+            <!-- PDF形式 -->
+            <div class="border border-gray-200 rounded-lg p-3 bg-gray-50">
+                <div class="font-bold text-xs text-gray-800 mb-1"><i class="fas fa-file-pdf text-red-500 mr-1.5"></i>PDF形式で保存（PC表示・A4横向き）</div>
+                <p class="text-[10px] text-gray-500 mb-2">指定した期間の月カレンダー・週案簿を印刷画面からPDFとして保存します。</p>
+                <div class="flex items-center gap-3 mb-2 text-xs font-bold text-gray-700">
+                    <label class="flex items-center gap-1 cursor-pointer"><input type="checkbox" id="pdf-opt-month" checked class="accent-red-500"> 月カレンダー</label>
+                    <label class="flex items-center gap-1 cursor-pointer"><input type="checkbox" id="pdf-opt-wp" checked class="accent-red-500"> 週案簿</label>
+                </div>
+                <div class="flex items-center gap-1.5 mb-2.5 text-xs">
+                    <span class="text-[10px] font-bold text-gray-500 shrink-0">期間:</span>
+                    <input type="month" id="pdf-start-month" class="flex-1 bg-white border border-gray-300 rounded px-1.5 py-1 text-xs font-bold text-gray-700 outline-none focus:border-red-400">
+                    <span class="text-gray-400 font-bold">〜</span>
+                    <input type="month" id="pdf-end-month" class="flex-1 bg-white border border-gray-300 rounded px-1.5 py-1 text-xs font-bold text-gray-700 outline-none focus:border-red-400">
+                </div>
+                <button onclick="window.exportPDF()" class="w-full py-1.5 bg-red-500 text-white rounded text-xs font-bold hover:bg-red-600 transition shadow-sm">
+                    <i class="fas fa-print mr-1"></i> PDF出力（印刷画面を開く）
+                </button>
+            </div>
+
+            <!-- JSON形式（復元用） -->
+            <div class="border border-gray-200 rounded-lg p-3 bg-gray-50">
+                <div class="font-bold text-xs text-gray-800 mb-1"><i class="fas fa-file-code text-purple-600 mr-1.5"></i>JSON形式で保存（完全バックアップ・復元用）</div>
+                <p class="text-[10px] text-gray-500 mb-2">メモや設定を含む全データを保存します。「バックアップから復元」で読み込めます。</p>
+                <button onclick="window.exportData(); window.closeBackupModal();" class="w-full py-1.5 bg-purple-600 text-white rounded text-xs font-bold hover:bg-purple-700 transition shadow-sm">
+                    <i class="fas fa-download mr-1"></i> JSONをダウンロード
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PDF出力専用の印刷コンテナ -->
+    <div id="backup-print-area" class="hidden"></div>
 
     <div id="memo-edit-modal" class="fixed inset-0 z-[150] hidden bg-white flex-col">
         <div class="flex-1 flex flex-col bg-white overflow-hidden relative w-full h-full">
@@ -3222,14 +3298,17 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 let badgeClass = isMultiDay ? `bg-transparent border-0 border-b-2 ${getMultiDayColorClass(ev.category)} hover:bg-gray-50` : `${getEventColorClass(ev.category)} border shadow-sm hover:brightness-95`;
                 const memoPreview = ev.memo ? `<div class="text-[10px] opacity-80 mt-1.5 whitespace-pre-wrap break-words border-t border-black/10 pt-1.5 w-full">${ev.memo}</div>` : '';
 
+                const locHtml = ev.location ? `<span class="text-[10px] opacity-75 shrink-0 ml-auto pl-2 font-normal flex items-center gap-0.5 max-w-[40%] truncate"><i class="fas fa-map-marker-alt text-[9px]"></i>${ev.location}</span>` : '';
+
                 schedHtml += `
                     <div class="text-xs ${badgeClass} px-2.5 py-2 rounded flex flex-col cursor-pointer transition hover:shadow-md" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey || dStr}', 'schedule', '${ev.id}')">
                         <div class="flex items-start gap-2 w-full">
                             <span class="font-bold w-auto min-w-[2.5rem] whitespace-nowrap shrink-0 opacity-70 mt-0.5">${label}</span>
-                            <span class="break-words font-bold flex-1">${ev.title}</span>
+                            <span class="break-words font-bold flex-1 min-w-0">${ev.title}</span>
+                            ${locHtml}
                         </div>
                         ${memoPreview}
-                    </div>`; 
+                    </div>`;
             });
 
             if (data.reminders) {
@@ -3376,7 +3455,10 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 const cData = getPeriodClass(dateStr, { id: periodId, name: periodName }, dObj);
                 
                 document.getElementById('wp-modal-cls').value = cData ? cData.cls : "";
-                document.getElementById('wp-modal-sub').value = cData ? cData.sub : "";
+                const subEl = document.getElementById('wp-modal-sub');
+                subEl.value = cData ? cData.sub : "";
+                subEl.style.height = 'auto';
+                setTimeout(() => { subEl.style.height = subEl.scrollHeight + 'px'; }, 0);
                 document.getElementById('wp-modal-memo').value = cData ? cData.memo : "";
                 
                 window.updateWpModalBaseStatus();
@@ -3682,18 +3764,19 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                     if (r >= maxRows) { overCount++; continue; }
                     const topPx = r * rowHeight; 
 
+                    const locBadge = ev.location ? `<span class="ml-auto pl-1 text-[8px] opacity-75 shrink-0 max-w-[40%] truncate font-normal"><i class="fas fa-map-marker-alt text-[7px] mr-0.5"></i>${ev.location}</span>` : '';
                     if (slot.type === 'multi') {
                         if (slot.isSegmentStart) {
                             let multiColorClass = getMultiDayColorClass(ev.category); const days = slot.segmentLength;
-cellContentHtml += `<div class="absolute left-[2px] flex items-center bg-transparent border-b-2 ${multiColorClass} transition cursor-pointer hover:brightness-95 pointer-events-auto" style="z-index: 25; top: ${topPx}px; height: ${itemHeight}px; width: calc(${days * 100}% + ${days - 1}px - 4px);" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><span class="font-bold text-[9px] w-full text-left truncate px-1 drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]">${ev.title}</span></div>`;
+                            cellContentHtml += `<div class="absolute left-[2px] flex items-center bg-transparent border-b-2 ${multiColorClass} transition cursor-pointer hover:brightness-95 pointer-events-auto px-1" style="z-index: 25; top: ${topPx}px; height: ${itemHeight}px; width: calc(${days * 100}% + ${days - 1}px - 4px);" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><span class="font-bold text-[9px] flex-1 min-w-0 text-left truncate drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]">${ev.title}</span>${locBadge}</div>`;
                         }
                     } else if (slot.type === 'allday') {
                         let bgColorClass = getEventColorClass(ev.category);
-                        cellContentHtml += `<div class="absolute left-[2px] right-[2px] rounded-sm flex items-center shadow-sm cursor-pointer border ${bgColorClass} transition hover:brightness-95 pointer-events-auto" style="top: ${topPx}px; height: ${itemHeight}px;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><span class="font-bold truncate text-[9px] px-1">${ev.title}</span></div>`;
+                        cellContentHtml += `<div class="absolute left-[2px] right-[2px] rounded-sm flex items-center shadow-sm cursor-pointer border ${bgColorClass} transition hover:brightness-95 pointer-events-auto px-1" style="top: ${topPx}px; height: ${itemHeight}px;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><span class="font-bold truncate text-[9px] flex-1 min-w-0">${ev.title}</span>${locBadge}</div>`;
                     } else if (slot.type === 'time') {
                         let label = ev.start ? ev.start.split('T').pop().substring(0,5) : "";
                         let dotColor = ev.category === 'work' ? "bg-red-400" : (ev.category === 'jugyo' ? "bg-green-400" : (ev.category === 'club' ? "bg-blue-400" : (ev.category === 'student_council' ? "bg-purple-400" : (ev.category === 'private' ? "bg-orange-400" : "bg-gray-400"))));
-                        cellContentHtml += `<div class="absolute left-[2px] right-[2px] px-0.5 flex items-center bg-transparent cursor-pointer hover:bg-gray-100 rounded transition pointer-events-auto" style="top: ${topPx}px; height: ${itemHeight}px;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><div class="w-1 h-1 rounded-full ${dotColor} shrink-0 mr-0.5"></div><span class="font-bold text-gray-500 shrink-0 mr-0.5 text-[8px]">${label}</span><span class="font-bold text-gray-800 truncate text-[9px]">${ev.title}</span></div>`;
+                        cellContentHtml += `<div class="absolute left-[2px] right-[2px] px-0.5 flex items-center bg-transparent cursor-pointer hover:bg-gray-100 rounded transition pointer-events-auto" style="top: ${topPx}px; height: ${itemHeight}px;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><div class="w-1 h-1 rounded-full ${dotColor} shrink-0 mr-0.5"></div><span class="font-bold text-gray-500 shrink-0 mr-0.5 text-[8px]">${label}</span><span class="font-bold text-gray-800 truncate text-[9px] flex-1 min-w-0">${ev.title}</span>${locBadge}</div>`;
                     } else if (slot.type === 'class') {
                         const p = slot.period; const cData = slot.event; const colorClass = getClassColorClass(cData.cls, cData.sub, cData.isSelfStudy); 
                         let titleHtml = cData.cls || cData.sub ? `${cData.cls} ${cData.sub}` : (cData.memo ? cData.memo : `(${DAYS_STR[cData.sourceDay]}${cData.sourcePeriod})`);
@@ -3851,12 +3934,14 @@ cellContentHtml += `<div class="absolute left-[2px] flex items-center bg-transpa
                         if (slot.isSegmentStart) {
                             const ev = slot.event; let multiColorClass = getMultiDayColorClass(ev.category);
                             const leftPct = (c / 7) * 100; const widthPct = (slot.segmentLength / 7) * 100;
-                            allDayHtml += `<div class="absolute flex items-center bg-transparent border-b-2 cursor-pointer hover:brightness-95 transition ${multiColorClass}" style="top: ${topPx}px; left: calc(${leftPct}% + 2px); width: calc(${widthPct}% - 4px); height: ${itemHeight}px; z-index: 10;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><span class="font-bold text-[8px] w-full text-center truncate px-1 drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]">${ev.title}</span></div>`;
+                            const locBadge = ev.location ? `<span class="ml-auto pl-1 text-[7px] opacity-75 shrink-0 max-w-[40%] truncate font-normal"><i class="fas fa-map-marker-alt text-[6px] mr-0.5"></i>${ev.location}</span>` : '';
+                            allDayHtml += `<div class="absolute flex items-center bg-transparent border-b-2 cursor-pointer hover:brightness-95 transition px-1 ${multiColorClass}" style="top: ${topPx}px; left: calc(${leftPct}% + 2px); width: calc(${widthPct}% - 4px); height: ${itemHeight}px; z-index: 10;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><span class="font-bold text-[8px] flex-1 min-w-0 text-left truncate drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]">${ev.title}</span>${locBadge}</div>`;
                         }
                     } else if (slot.type === 'allday') {
                         const ev = slot.event; let bgColorClass = getEventColorClass(ev.category);
                         const leftPct = (c / 7) * 100; const widthPct = (1 / 7) * 100;
-                        allDayHtml += `<div class="absolute rounded-sm flex items-center shadow-sm cursor-pointer hover:brightness-110 transition border ${bgColorClass}" style="top: ${topPx}px; left: calc(${leftPct}% + 2px); width: calc(${widthPct}% - 4px); height: ${itemHeight}px; z-index: 10;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><span class="font-bold text-[8px] truncate px-1">${ev.title}</span></div>`;
+                        const locBadge = ev.location ? `<span class="ml-auto pl-1 text-[7px] opacity-75 shrink-0 max-w-[40%] truncate font-normal"><i class="fas fa-map-marker-alt text-[6px] mr-0.5"></i>${ev.location}</span>` : '';
+                        allDayHtml += `<div class="absolute rounded-sm flex items-center shadow-sm cursor-pointer hover:brightness-110 transition border px-1 ${bgColorClass}" style="top: ${topPx}px; left: calc(${leftPct}% + 2px); width: calc(${widthPct}% - 4px); height: ${itemHeight}px; z-index: 10;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><span class="font-bold text-[8px] truncate flex-1 min-w-0">${ev.title}</span>${locBadge}</div>`;
                     } else if (slot.type === 'task') {
                         const t = slot.event;
                         const icon = t.completed ? '<i class="fas fa-check-circle text-blue-500"></i>' : '<i class="far fa-square text-gray-300"></i>'; 
@@ -3963,7 +4048,8 @@ cellContentHtml += `<div class="absolute left-[2px] flex items-center bg-transpa
                         colContent += `<div class="absolute rounded-sm p-0.5 overflow-hidden flex flex-col leading-tight transition shadow-sm border pointer-events-auto z-10 cursor-pointer hover:brightness-95 ${blockClass}" style="top: ${item.startPos}%; left: ${leftStr}; width: ${widthStr}; height: ${heightPct}%; opacity: 0.95;" onclick="event.stopPropagation(); window.openWeeklyPlanModal('${curStr}', '${p.id}', '${p.name}')"><div class="flex items-start gap-0.5 w-full mt-1"><span class="font-bold text-[8px] opacity-80 shrink-0 mt-[1px]">${p.name || ''}</span><span class="font-bold text-[9px] w-full flex-1 break-words">${titleHtml}</span>${item.badge}</div></div>`;
                     } else {
                         const ev = item.ev; let bgColorClass = getEventColorClass(ev.category);
-                        colContent += `<div class="absolute rounded-sm p-0.5 overflow-hidden flex flex-col leading-tight shadow-md border z-20 cursor-pointer hover:brightness-110 transition pointer-events-auto ${bgColorClass}" style="top: ${item.startPos}%; left: ${leftStr}; width: ${widthStr}; height: ${heightPct}%;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><span class="font-bold opacity-90 text-[8px] mb-0.5 pointer-events-none">${ev.drawStart}</span><span class="truncate text-[9px] font-bold pointer-events-none leading-snug">${ev.title}</span></div>`;
+                        const locHtml = ev.location ? `<span class="ml-auto pl-1 text-[7px] opacity-80 shrink-0 max-w-[45%] truncate font-normal pointer-events-none"><i class="fas fa-map-marker-alt text-[6px] mr-0.5"></i>${ev.location}</span>` : '';
+                        colContent += `<div class="absolute rounded-sm p-0.5 overflow-hidden flex flex-col leading-tight shadow-md border z-20 cursor-pointer hover:brightness-110 transition pointer-events-auto ${bgColorClass}" style="top: ${item.startPos}%; left: ${leftStr}; width: ${widthStr}; height: ${heightPct}%;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><div class="flex items-center justify-between w-full mb-0.5"><span class="font-bold opacity-90 text-[8px] shrink-0 pointer-events-none">${ev.drawStart}</span>${locHtml}</div><span class="truncate text-[9px] font-bold pointer-events-none leading-snug">${ev.title}</span></div>`;
                     }
                 });
                 
@@ -4079,13 +4165,15 @@ cellContentHtml += `<div class="absolute left-[2px] flex items-center bg-transpa
                     } else { label = ev.isAllDay ? "終日" : (ev.start ? ev.start.split('T').pop().substring(0, 5) : ""); }
                     let badgeClass = isMultiDay ? `bg-transparent border-0 border-b-2 ${getMultiDayColorClass(ev.category)} hover:bg-gray-50` : `${getEventColorClass(ev.category)} border shadow-sm hover:brightness-95`;
                     const memoPreview = ev.memo ? `<div class="text-[9px] opacity-70 mt-1 whitespace-pre-wrap break-words border-t border-black/10 pt-1 w-full">${ev.memo}</div>` : '';
+                    const locHtml = ev.location ? `<span class="text-[9px] opacity-75 shrink-0 ml-auto pl-2 font-normal flex items-center gap-0.5 max-w-[40%] truncate"><i class="fas fa-map-marker-alt text-[8px]"></i>${ev.location}</span>` : '';
                     schedHtml += `<div class="text-[10px] ${badgeClass} px-2 py-1.5 rounded flex flex-col cursor-pointer transition hover:shadow-sm" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey || dStr}', 'schedule', '${ev.id}')">
                         <div class="flex items-start gap-1.5 w-full">
                             <span class="font-bold w-auto min-w-[2.5rem] whitespace-nowrap shrink-0 opacity-70 mt-0.5">${label}</span>
-                            <span class="break-words font-bold flex-1">${ev.title}</span>
+                            <span class="break-words font-bold flex-1 min-w-0">${ev.title}</span>
+                            ${locHtml}
                         </div>
                         ${memoPreview}
-                    </div>`; 
+                    </div>`;
                 });
 
                 if (data.reminders) {
@@ -4391,7 +4479,7 @@ cellContentHtml += `<div class="absolute left-[2px] flex items-center bg-transpa
                                 borderClass = customClass.split(' ').find(c => c.startsWith('border-')) || "border-gray-200 shadow-sm";
                                 
                                 let contentHtml = "";
-                                if (title) contentHtml += `<div class="font-bold truncate w-full px-1 leading-tight ${textColor}">${title}</div>`;
+                                if (title) contentHtml += `<div class="font-bold whitespace-normal break-words w-full px-1 leading-tight ${textColor}">${title}</div>`;
                                 if (memo) contentHtml += `<div class="text-[7px] sm:text-[10px] font-normal opacity-80 truncate px-0.5 w-full mt-0.5 leading-tight ${textColor}"><i class="fas fa-sticky-note mr-0.5 opacity-50"></i>${memo}</div>`;
                                 
                                 btnContent = `<div class="text-[9px] sm:text-[10px] flex flex-col justify-center items-center w-full h-full p-0.5 whitespace-normal">${contentHtml}</div>`;
@@ -4400,7 +4488,7 @@ cellContentHtml += `<div class="absolute left-[2px] flex items-center bg-transpa
                                 borderClass = "border border-yellow-200 shadow-sm";
                                 
                                 let contentHtml = "";
-                                if (title) contentHtml += `<div class="font-bold truncate w-full px-1 leading-tight">${title}</div>`;
+                                if (title) contentHtml += `<div class="font-bold whitespace-normal break-words w-full px-1 leading-tight">${title}</div>`;
                                 if (memo) contentHtml += `<div class="text-[7px] sm:text-[10px] font-normal text-gray-600 truncate px-0.5 w-full mt-0.5 leading-tight"><i class="fas fa-sticky-note mr-0.5 opacity-50"></i>${memo}</div>`;
                                 
                                 btnContent = `<div class="text-[9px] sm:text-[10px] flex flex-col justify-center items-center w-full h-full p-0.5 whitespace-normal">${contentHtml}</div>`;
@@ -4492,7 +4580,7 @@ cellContentHtml += `<div class="absolute left-[2px] flex items-center bg-transpa
                                     <div class="flex flex-row w-full h-full p-1">
                                         <div class="flex flex-col w-[40%] shrink-0 items-center justify-center pr-1 border-r border-gray-200/50">
                                             <div class="font-bold text-[9px] sm:text-sm ${textColor} w-full text-center truncate leading-tight">${displayCls}</div>
-                                            <div class="font-bold text-[9px] sm:text-sm ${textColor} w-full text-center truncate leading-tight">${displaySub}</div>
+                                            <div class="font-bold text-[9px] sm:text-sm ${textColor} w-full text-center whitespace-normal break-words leading-tight">${displaySub}</div>
                                         </div>
                                         <div class="flex flex-col w-[60%] pl-1 min-w-0 justify-between">
                                             <div class="w-full">
@@ -4510,7 +4598,7 @@ cellContentHtml += `<div class="absolute left-[2px] flex items-center bg-transpa
                                     techCountHtml = `<div class="absolute top-0 right-0 px-1 py-0.5 text-[8px] sm:text-[10px] font-bold text-blue-600 bg-blue-50/90 rounded-bl border-b border-l border-blue-100 shadow-sm z-10 leading-none">${currentCount}/${denominator}</div>`;
                                 }
                             } else if (displayMemo) {
-                                mainContent = `<div class="font-bold text-[9px] sm:text-sm ${textColor} truncate px-0.5 w-full leading-tight whitespace-normal text-left">${displayMemo}</div>`;
+                                mainContent = `<div class="font-bold text-[9px] sm:text-sm ${textColor} px-1 w-full leading-tight whitespace-normal break-words text-left">${displayMemo}</div>`;
                             } else { 
                                 mainContent = `<div class="text-[9px] text-gray-400 font-bold opacity-70 flex items-center justify-center w-full h-full">未設定</div>`; 
                             }
@@ -4718,34 +4806,36 @@ cellContentHtml += `<div class="absolute left-[2px] flex items-center bg-transpa
 
             plans.forEach((p, idx) => {
                 const isSelected = idx === targetIdx;
-                const isCompleted = idx < currentCount;
-                
-                // 本日以降で、他の日と重複して設定されているか判定
-                let isDuplicatedAndFuture = false;
-                if (idxUsage[idx] && idxUsage[idx].length > 1) {
-                    const hasFutureDuplication = idxUsage[idx].some(dStr => dStr >= todayStrForCompare && dStr !== wpModalTarget.targetDateStr);
-                    if (hasFutureDuplication) isDuplicatedAndFuture = true;
-                }
-                
+                const usedDates = idxUsage[idx] || [];
+
+                // 重複などのエラー判定（同じ授業が2回以上設定されている）
+                const isDuplicated = usedDates.length > 1;
+                // 授業終了判定（過去日に設定済み、または累計時数未満）
+                const isFinished = usedDates.some(dStr => dStr < todayStrForCompare) || idx < currentCount;
+                // 週案簿で設定されていて今後実施される判定（本日以降に設定済み）
+                const isScheduledFuture = usedDates.some(dStr => dStr >= todayStrForCompare);
+
                 let btnClass = '';
                 if (isSelected) {
-                    btnClass = 'bg-blue-500 text-white border-blue-500 shadow-sm ring-2 ring-blue-300 ring-offset-1';
-                } else if (isCompleted) {
-                    btnClass = 'bg-green-100 text-green-700 border-green-300 hover:bg-green-200'; // 完了済み（緑）
-                } else if (isDuplicatedAndFuture) {
-                    btnClass = 'bg-red-100 text-red-700 border-red-300 hover:bg-red-200'; // 重複あり（赤）
+                    btnClass = 'bg-blue-600 text-white border-blue-600 shadow-sm ring-2 ring-blue-300 ring-offset-1';
+                } else if (isDuplicated) {
+                    btnClass = 'bg-red-100 text-red-700 border-red-300 hover:bg-red-200'; // 重複エラー（赤）
+                } else if (isFinished) {
+                    btnClass = 'bg-blue-100 text-blue-700 border-blue-300 hover:bg-blue-200'; // 授業終了（青）
+                } else if (isScheduledFuture) {
+                    btnClass = 'bg-green-100 text-green-700 border-green-300 hover:bg-green-200'; // 設定済み・今後実施（緑）
                 } else {
-                    btnClass = 'bg-white text-blue-700 border-blue-200 hover:bg-blue-50'; // これから
+                    btnClass = 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'; // 未設定（白）
                 }
 
-                let taskText = p.task ? p.task.replace(/\n/g, ' ').substring(0, 12) + (p.task.length > 12 ? '...' : '') : '内容未設定';
+                let taskText = p.task ? p.task.replace(/\n/g, ' ') : '内容未設定';
                 
                 // 選択中のものを再度クリックした場合は解除（null）にする
                 const onClickArg = isSelected ? 'null' : idx;
                 
-                html += `<button onclick="window.selectUnitPlanOption(${onClickArg})" class="flex flex-col items-center justify-center p-1 rounded border transition ${btnClass} h-12 relative group" title="${p.task || ''}">
-                            <span class="text-[9px] font-bold mb-0.5">第${p.hour}回</span>
-                            <span class="text-[8px] leading-tight text-center w-full truncate px-0.5 ${isSelected ? 'text-blue-100' : (isCompleted || isDuplicatedAndFuture ? 'opacity-80' : 'text-gray-600')}">${taskText}</span>
+                html += `<button onclick="window.selectUnitPlanOption(${onClickArg})" class="flex flex-col items-center justify-center p-1.5 rounded border transition ${btnClass} min-h-[3rem] h-auto relative group" title="${p.task || ''}">
+                            <span class="text-[9px] font-bold mb-0.5 shrink-0">第${p.hour}回</span>
+                            <span class="text-[8px] leading-tight text-center w-full whitespace-normal break-words px-0.5 ${isSelected ? 'text-blue-100' : (isFinished || isScheduledFuture || isDuplicated ? 'opacity-90' : 'text-gray-600')}">${taskText}</span>
                          </button>`;
             });
 
@@ -4784,8 +4874,7 @@ cellContentHtml += `<div class="absolute left-[2px] flex items-center bg-transpa
             for(let i=1; i<=5; i++) {
                 const isSelected = wpSelectedDay === i;
                 const baseClass = isSelected ? 'bg-blue-500 text-white border-blue-500 shadow-sm' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50';
-                // さらに小型化して横1列に収まりやすくする（px-1 py-0.5 text-[9px]）
-                daysHtml += `<button onclick="window.changeWpModalSource('day', ${i})" class="px-1 py-0.5 rounded text-[9px] font-bold border transition shrink-0 ${baseClass}">${dayNames[i-1]}</button>`;
+                daysHtml += `<button onclick="window.changeWpModalSource('day', ${i})" class="flex-1 min-w-0 h-7 sm:h-8 rounded text-xs font-bold border transition flex items-center justify-center ${baseClass}">${dayNames[i-1]}</button>`;
             }
             daysContainer.innerHTML = daysHtml;
 
@@ -4797,8 +4886,7 @@ cellContentHtml += `<div class="absolute left-[2px] flex items-center bg-transpa
             for(let i=1; i<=maxPeriods; i++) {
                 const isSelected = wpSelectedPeriod === i;
                 const baseClass = isSelected ? 'bg-blue-500 text-white border-blue-500 shadow-sm' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50';
-                // さらに小型化して横1列に収まりやすくする（w-5 h-5 text-[9px]）
-                periodsHtml += `<button onclick="window.changeWpModalSource('period', ${i})" class="w-5 h-5 rounded text-[9px] font-bold border transition flex items-center justify-center shrink-0 ${baseClass}">${i}</button>`;
+                periodsHtml += `<button onclick="window.changeWpModalSource('period', ${i})" class="flex-1 min-w-0 h-7 sm:h-8 rounded text-xs font-bold border transition flex items-center justify-center ${baseClass}">${i}</button>`;
             }
             periodsContainer.innerHTML = periodsHtml;
         };
@@ -5366,6 +5454,308 @@ cellContentHtml += `<div class="absolute left-[2px] flex items-center bg-transpa
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
+        };
+
+        window.openBackupModal = () => {
+            const modal = document.getElementById('backup-modal');
+            if (!modal) return;
+            const now = calendarDisplayDate || new Date();
+            const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            const startEl = document.getElementById('pdf-start-month');
+            const endEl = document.getElementById('pdf-end-month');
+            if (startEl && !startEl.value) startEl.value = ym;
+            if (endEl && !endEl.value) endEl.value = ym;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeBackupModal = () => {
+            const modal = document.getElementById('backup-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        window.exportCSV = () => {
+            const cats = globalSettings.categories || DEFAULT_CATEGORIES;
+            const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            const rows = [['日付', '種別', 'カテゴリ/時限', '開始', '終了', 'タイトル/教科', 'クラス/状態', '場所', 'メモ']];
+
+            const dates = Object.keys(allPlanners).sort();
+            dates.forEach(dStr => {
+                const data = allPlanners[dStr] || {};
+                // 予定
+                (data.events || []).forEach(ev => {
+                    rows.push([
+                        dStr, '予定', cats[ev.category] || ev.category || '',
+                        ev.isAllDay ? '終日' : (ev.start || ''), ev.isAllDay ? '終日' : (ev.end || ''),
+                        ev.title || '', '', ev.location || '', ev.memo || ''
+                    ]);
+                });
+                // タスク
+                (data.reminders || []).forEach(t => {
+                    rows.push([
+                        t.dueDate || dStr, 'タスク', cats[t.category] || t.category || '',
+                        '', '', t.title || '', t.completed ? '完了' : '未完了', '', t.memo || ''
+                    ]);
+                });
+                // 授業・特殊コマ
+                if (data.classes) {
+                    Object.keys(data.classes).forEach(pId => {
+                        const c = data.classes[pId];
+                        if (!c || c.disabled) return;
+                        if (pId.startsWith('sp_')) {
+                            const spName = pId === 'sp_morning' ? '朝' : (pId === 'sp_noon' ? '昼' : '放課後');
+                            if (c.title || c.memo) {
+                                rows.push([dStr, '週案簿(特殊)', spName, '', '', c.title || '', c.isCut ? 'カット' : '', '', c.memo || '']);
+                            }
+                        } else if (c.cls || c.sub || c.memo) {
+                            rows.push([dStr, '授業', pId.replace('p_', '') + '限', '', '', c.sub || '', c.cls || '', '', c.memo || '']);
+                        }
+                    });
+                }
+            });
+
+            const csvContent = '\uFEFF' + rows.map(r => r.map(esc).join(',')).join('\r\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `teacher_planner_backup_${getFormatDateStr(new Date()).replace(/-/g, '')}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            window.closeBackupModal();
+        };
+
+        window.exportPDF = () => {
+            const incMonth = document.getElementById('pdf-opt-month')?.checked;
+            const incWp = document.getElementById('pdf-opt-wp')?.checked;
+            const startYm = document.getElementById('pdf-start-month')?.value;
+            const endYm = document.getElementById('pdf-end-month')?.value;
+
+            if (!incMonth && !incWp) {
+                alert('出力対象（月カレンダーまたは週案簿）を選択してください。');
+                return;
+            }
+            if (!startYm || !endYm || startYm > endYm) {
+                alert('期間を正しく指定してください。');
+                return;
+            }
+
+            const [sY, sM] = startYm.split('-').map(Number);
+            const [eY, eM] = endYm.split('-').map(Number);
+            let pagesHtml = '';
+
+            // --- 1. 月カレンダー（PC表示形式）の生成 ---
+            if (incMonth) {
+                let y = sY, m = sM - 1;
+                while (y < eY || (y === eY && m <= eM - 1)) {
+                    const startDay = new Date(y, m, 1).getDay();
+                    const startOffset = startDay === 0 ? 6 : startDay - 1;
+                    const daysInMonth = new Date(y, m + 1, 0).getDate();
+                    const cellDates = [];
+                    let dCnt = 1, nextCnt = 1;
+                    for (let i = 0; i < 42; i++) {
+                        let dObj;
+                        if (i < startOffset) dObj = new Date(y, m, -(startOffset - i - 1));
+                        else if (dCnt <= daysInMonth) dObj = new Date(y, m, dCnt++);
+                        else dObj = new Date(y, m + 1, nextCnt++);
+                        cellDates.push({ dateStr: getFormatDateStr(dObj), dateObj: dObj });
+                    }
+
+                    let gridHtml = '';
+                    cellDates.forEach(({ dateStr, dateObj }) => {
+                        const isCurM = dateObj.getMonth() === m;
+                        const holiName = getHolidayName(dateObj);
+                        const isSunOrHoli = dateObj.getDay() === 0 || !!holiName;
+                        const isSat = dateObj.getDay() === 6;
+                        const bg = (isSunOrHoli || isSat) ? 'bg-indigo-50/50' : 'bg-white';
+                        const numCol = !isCurM ? 'text-gray-400' : (isSunOrHoli ? 'text-red-500' : (isSat ? 'text-blue-500' : 'text-gray-800'));
+
+                        let itemsHtml = '';
+                        const data = allPlanners[dateStr] || {};
+                        // 予定
+                        let evs = (data.events ? [...data.events] : []).concat(getSpecialClassesAsEvents(dateStr));
+                        evs.forEach(ev => {
+                            const loc = ev.location ? `<span class="ml-auto pl-1 opacity-75 shrink-0 truncate max-w-[40%]">${ev.location}</span>` : '';
+                            if (ev.isAllDay) {
+                                itemsHtml += `<div class="rounded-sm px-1 text-[8px] font-bold border truncate flex items-center ${getEventColorClass(ev.category)}"><span class="truncate">${ev.title}</span>${loc}</div>`;
+                            } else {
+                                const t = ev.start ? ev.start.split('T').pop().substring(0, 5) : '';
+                                itemsHtml += `<div class="px-0.5 text-[8px] font-bold text-gray-800 truncate flex items-center"><span class="text-gray-500 mr-0.5">${t}</span><span class="truncate">${ev.title}</span>${loc}</div>`;
+                            }
+                        });
+                        // タスク
+                        (data.reminders || []).forEach(t => {
+                            itemsHtml += `<div class="px-0.5 text-[8px] border border-gray-200 rounded bg-white truncate ${t.completed ? 'line-through text-gray-400' : 'text-[#4a5f73]'} font-bold">□ ${t.title}</div>`;
+                        });
+
+                        gridHtml += `
+                            <div class="border-r border-b border-gray-300 p-0.5 flex flex-col overflow-hidden ${bg}">
+                                <div class="flex justify-between items-center text-[9px] font-bold mb-0.5">
+                                    <span class="text-[7px] text-red-500 truncate">${holiName && isCurM ? holiName : ''}</span>
+                                    <span class="${numCol}">${dateObj.getDate()}</span>
+                                </div>
+                                <div class="flex flex-col gap-0.5 overflow-hidden">${itemsHtml}</div>
+                            </div>`;
+                    });
+
+                    pagesHtml += `
+                        <div class="print-page">
+                            <div class="text-base font-bold text-[#4a5f73] mb-1.5 border-b-2 border-[#4a5f73] pb-1 flex justify-between items-end">
+                                <span>月カレンダー：${y}年 ${m + 1}月</span>
+                                <span class="text-[10px] text-gray-500 font-normal">デジタル教師手帳</span>
+                            </div>
+                            <div class="grid grid-cols-7 bg-gray-100 text-center text-[10px] font-bold text-[#4a5f73] py-1 border border-gray-300">
+                                <span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="text-blue-500">土</span><span class="text-red-500">日</span>
+                            </div>
+                            <div class="flex-1 grid grid-cols-7 grid-rows-6 border-l border-gray-300 min-h-0">${gridHtml}</div>
+                        </div>`;
+
+                    m++;
+                    if (m > 11) { m = 0; y++; }
+                }
+            }
+
+            // --- 2. 週案簿（PC表示形式）の生成 ---
+            if (incWp) {
+                const startRange = new Date(sY, sM - 1, 1);
+                const endRange = new Date(eY, eM, 0);
+                let curMon = new Date(startRange);
+                const dow = curMon.getDay() === 0 ? 7 : curMon.getDay();
+                curMon.setDate(curMon.getDate() - dow + 1);
+
+                while (curMon <= endRange) {
+                    const workDays = [];
+                    for (let i = 0; i < 5; i++) {
+                        const d = new Date(curMon);
+                        d.setDate(curMon.getDate() + i);
+                        workDays.push(d);
+                    }
+                    const techCountsMap = calculateTechCountsForWeek(curMon);
+
+                    let headDays = '', headTt = '', headLc = '';
+                    let maxP = 0;
+                    const weekPeriodsMap = [];
+                    workDays.forEach(day => {
+                        const dStr = getFormatDateStr(day);
+                        const data = allPlanners[dStr] || {};
+                        const ttType = getTtType(dStr);
+                        const holiName = getHolidayName(day);
+                        const isHoli = day.getDay() === 0 || !!holiName;
+                        const ttName = ttType === 'none' ? '休日' : (globalSettings.timetables[ttType]?.name || '');
+                        const periods = ttType !== 'none' && globalSettings.timetables[ttType] ? globalSettings.timetables[ttType].periods.filter(p => p.id !== 'p_allday' && !p.isAllDay) : [];
+                        weekPeriodsMap.push(periods);
+                        if (periods.length > maxP) maxP = periods.length;
+                        const lc = data.lessonCount !== undefined ? data.lessonCount : periods.length;
+
+                        headDays += `<th class="border border-gray-300 p-1 text-center bg-gray-50 ${isHoli ? 'text-red-500' : 'text-[#4a5f73]'}">${day.getMonth() + 1}/${day.getDate()} (${DAYS_STR[day.getDay()]})${holiName ? `<div class="text-[8px] font-normal">${holiName}</div>` : ''}</th>`;
+                        headTt += `<td class="border border-gray-300 p-0.5 text-center text-[9px] font-bold ${ttType === 'normal' ? 'bg-white' : (ttType === 'none' ? 'bg-gray-100 text-gray-500' : 'bg-red-100 text-red-800')}">${ttName}</td>`;
+                        headLc += `<td class="border border-gray-300 p-0.5 text-center text-[9px] font-bold bg-white">${lc}時間</td>`;
+                    });
+                    if (maxP === 0) maxP = 6;
+
+                    const rowsToRender = [{ type: 'special', id: 'sp_morning', name: '朝' }];
+                    for (let pIdx = 0; pIdx < maxP; pIdx++) {
+                        rowsToRender.push({ type: 'period', index: pIdx });
+                        if (pIdx === 3) rowsToRender.push({ type: 'special', id: 'sp_noon', name: '昼' });
+                    }
+                    if (maxP <= 3) rowsToRender.push({ type: 'special', id: 'sp_noon', name: '昼' });
+                    rowsToRender.push({ type: 'special', id: 'sp_after_school', name: '放' });
+
+                    let bodyHtml = '';
+                    rowsToRender.forEach(r => {
+                        bodyHtml += `<tr>`;
+                        if (r.type === 'special') {
+                            bodyHtml += `<td class="border border-gray-300 p-1 text-center font-bold text-gray-600 bg-orange-50/50 text-[9px]">${r.name}</td>`;
+                            workDays.forEach(day => {
+                                const dStr = getFormatDateStr(day);
+                                const cData = allPlanners[dStr]?.classes?.[r.id] || {};
+                                if (cData.isCut) {
+                                    bodyHtml += `<td class="border border-gray-300 p-1 text-center bg-gray-100 text-gray-400 text-[9px] font-bold">カット</td>`;
+                                } else if (cData.title || cData.memo) {
+                                    const col = cData.category ? getEventColorClass(cData.category) : 'bg-yellow-50 text-yellow-800';
+                                    bodyHtml += `<td class="border border-gray-300 p-1 text-center text-[9px] ${col}"><div class="font-bold whitespace-normal break-words">${cData.title || ''}</div>${cData.memo ? `<div class="text-[8px] opacity-80 truncate">${cData.memo}</div>` : ''}</td>`;
+                                } else {
+                                    bodyHtml += `<td class="border border-gray-300 p-1"></td>`;
+                                }
+                            });
+                        } else {
+                            const pIdx = r.index;
+                            bodyHtml += `<td class="border border-gray-300 p-1 text-center font-bold text-gray-600 bg-gray-50 text-[10px]">${pIdx + 1}</td>`;
+                            workDays.forEach((day, dIdx) => {
+                                const dStr = getFormatDateStr(day);
+                                const data = allPlanners[dStr] || {};
+                                const periods = weekPeriodsMap[dIdx];
+                                const p = periods[pIdx];
+                                const lc = data.lessonCount !== undefined ? data.lessonCount : periods.length;
+                                if (!p || pIdx >= lc) {
+                                    bodyHtml += `<td class="border border-gray-300 bg-gray-100"></td>`;
+                                    return;
+                                }
+                                const cData = getPeriodClass(dStr, p, day);
+                                if (!cData) {
+                                    bodyHtml += `<td class="border border-gray-300 p-1"></td>`;
+                                    return;
+                                }
+                                const col = getClassColorClass(cData.cls, cData.sub, cData.isSelfStudy);
+                                const isChanged = (cData.sourceDay !== day.getDay()) || (cData.sourcePeriod !== (pIdx + 1));
+                                const badge = `<span class="inline-block px-1 text-[8px] font-bold rounded border mr-1 ${isChanged ? 'bg-orange-100 text-orange-800 border-orange-300' : 'bg-white text-[#4a5f73] border-gray-200'}">${DAYS_STR[cData.sourceDay]}${cData.sourcePeriod}</span>`;
+                                let techCnt = '';
+                                if (String(cData.sub).trim() === '技術') {
+                                    const cnt = techCountsMap[`${dStr}_${p.id}`] || 0;
+                                    const den = (String(cData.cls).startsWith('3') || String(cData.cls).includes('3年')) ? 17.5 : 35;
+                                    techCnt = `<span class="float-right text-[8px] font-bold text-blue-600">${cnt}/${den}</span>`;
+                                }
+                                bodyHtml += `
+                                    <td class="border border-gray-300 p-1 align-top ${col}">
+                                        <div class="mb-0.5">${badge}${techCnt}</div>
+                                        <div class="font-bold text-[10px] whitespace-normal break-words leading-tight">${cData.cls || ''} ${cData.sub || ''}</div>
+                                        ${cData.isSelfStudy ? `<div class="text-[8px] font-bold text-yellow-800">スキップ</div>` : ''}
+                                        ${cData.memo ? `<div class="text-[8px] text-gray-600 whitespace-normal break-words mt-0.5">${cData.memo}</div>` : ''}
+                                    </td>`;
+                            });
+                        }
+                        bodyHtml += `</tr>`;
+                    });
+
+                    pagesHtml += `
+                        <div class="print-page">
+                            <div class="text-base font-bold text-[#4a5f73] mb-1.5 border-b-2 border-[#4a5f73] pb-1 flex justify-between items-end">
+                                <span>週案簿：${workDays[0].getFullYear()}年 ${workDays[0].getMonth() + 1}月${workDays[0].getDate()}日 〜 ${workDays[4].getMonth() + 1}月${workDays[4].getDate()}日</span>
+                                <span class="text-[10px] text-gray-500 font-normal">デジタル教師手帳</span>
+                            </div>
+                            <table class="w-full flex-1 border-collapse table-fixed text-xs">
+                                <thead>
+                                    <tr><th class="border border-gray-300 w-8 bg-gray-50"></th>${headDays}</tr>
+                                    <tr><th class="border border-gray-300 text-[9px] bg-gray-50">日課</th>${headTt}</tr>
+                                    <tr><th class="border border-gray-300 text-[9px] bg-gray-50">授業数</th>${headLc}</tr>
+                                </thead>
+                                <tbody>${bodyHtml}</tbody>
+                            </table>
+                        </div>`;
+
+                    curMon.setDate(curMon.getDate() + 7);
+                }
+            }
+
+            const printArea = document.getElementById('backup-print-area');
+            printArea.innerHTML = pagesHtml;
+            window.closeBackupModal();
+            document.body.classList.add('printing-backup');
+
+            const cleanup = () => {
+                document.body.classList.remove('printing-backup');
+                printArea.innerHTML = '';
+                window.removeEventListener('afterprint', cleanup);
+            };
+            window.addEventListener('afterprint', cleanup);
+
+            setTimeout(() => {
+                window.print();
+            }, 300);
         };
 
         window.importData = (event) => {
@@ -6473,25 +6863,28 @@ cellContentHtml += `<div class="absolute left-[2px] flex items-center bg-transpa
                 initDataSync();
         window.updateDisplayMode();
 
-        // 日曜日の定期バックアップ確認処理
+        // 毎週日曜日以降の初回起動時の定期バックアップ確認処理
         const checkWeeklyBackup = () => {
             const today = new Date();
-            // getDay() は 0 が日曜日
-            if (today.getDay() === 0) {
-                const todayStr = getFormatDateStr(today);
-                const lastPrompt = safeGetItem('last_backup_prompt_date');
+            const todayStr = getFormatDateStr(today);
+
+            // 直近の日曜日を算出（今日が日曜日なら今日、月〜土曜ならその週の日曜日）
+            const lastSunday = new Date(today);
+            lastSunday.setDate(today.getDate() - today.getDay());
+            const lastSundayStr = getFormatDateStr(lastSunday);
+
+            const lastPrompt = safeGetItem('last_backup_prompt_date');
+            
+            // 未確認、または最後に確認した日が直近の日曜日より前の場合に実行
+            if (!lastPrompt || lastPrompt < lastSundayStr) {
+                safeSetItem('last_backup_prompt_date', todayStr);
                 
-                // 今日の日付でまだ確認していなければ実行
-                if (lastPrompt !== todayStr) {
-                    safeSetItem('last_backup_prompt_date', todayStr);
-                    
-                    // 画面の初期描画が終わった後にダイアログを出すため少し遅延させる
-                    setTimeout(() => {
-                        if (confirm("定期バックアップの確認です。\nデータのバックアップを作成しますか？")) {
-                            window.exportData();
-                        }
-                    }, 500);
-                }
+                // 画面の初期描画が終わった後にダイアログを出すため少し遅延させる
+                setTimeout(() => {
+                    if (confirm("定期バックアップの確認です。\nデータのバックアップを作成しますか？")) {
+                        window.openBackupModal();
+                    }
+                }, 500);
             }
         };
         checkWeeklyBackup();
