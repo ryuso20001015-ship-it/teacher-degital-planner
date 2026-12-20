@@ -83,6 +83,24 @@
         
         .mode-mobile #week-scroll-area > div { min-height: 1000px !important; }
 
+        #day-timeline-scroll { overflow: hidden !important; }
+        #day-timeline-scroll > div { position: absolute; inset: 0; height: 100% !important; min-height: 0 !important; }
+
+        .day-memo-grid {
+            background-color: #ffffff;
+            background-image:
+                linear-gradient(to right, #f1f5f9 1px, transparent 1px),
+                linear-gradient(to bottom, #f1f5f9 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        #day-memo-content:empty::before { content: attr(placeholder); color: #9ca3af; pointer-events: none; display: block; }
+        #day-memo-content ul { list-style-type: disc !important; padding-left: 2em !important; margin: 0.5em 0 !important; }
+        #day-memo-content ol { list-style-type: decimal !important; padding-left: 2em !important; margin: 0.5em 0 !important; }
+        #day-memo-content li { display: list-item !important; margin-bottom: 0.2em !important; }
+        #day-memo-content hr { border: none; border-top: 1px solid #cbd5e1; margin: 1em 0; }
+
+
+
         #memo-edit-content:empty::before { content: attr(placeholder); color: #9ca3af; pointer-events: none; display: block; }
 
         #memo-edit-content ul { list-style-type: disc !important; padding-left: 2em !important; margin: 1em 0 !important; }
@@ -257,7 +275,11 @@
                 <button id="nav-btn-week" class="nav-btn flex flex-col justify-center items-center" onclick="window.switchView('week')">
                     <i class="fas fa-calendar-week mode-mobile-icon hidden mb-0.5 text-base"></i><span class="leading-none">週</span>
                 </button>
+                <button id="nav-btn-day" class="nav-btn flex flex-col justify-center items-center" onclick="window.switchView('day')">
+                    <i class="fas fa-calendar-day mode-mobile-icon hidden mb-0.5 text-base"></i><span class="leading-none">日</span>
+                </button>
                 <button id="nav-btn-agenda" class="nav-btn flex flex-col justify-center items-center" onclick="window.switchView('agenda')">
+
                     <i class="fas fa-list-ul mode-mobile-icon hidden mb-0.5 text-base"></i><span class="leading-none">一覧</span>
                 </button>
                 <button id="nav-btn-weekly-plan" class="nav-btn flex flex-col justify-center items-center" onclick="window.switchView('weekly-plan')">
@@ -282,9 +304,15 @@
         </div>
 
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div class="flex items-center bg-gray-800 border border-gray-600 rounded-lg overflow-hidden focus-within:border-blue-400 transition">
+                <input type="text" id="global-search-input" placeholder="検索..." class="bg-transparent text-white text-xs px-2 py-1.5 w-24 sm:w-40 outline-none placeholder-gray-400" onkeydown="if(event.key==='Enter') window.executeGlobalSearch()">
+                <button type="button" onclick="window.executeGlobalSearch()" class="px-2 py-1.5 text-gray-300 hover:text-white hover:bg-gray-700 transition text-xs" title="検索">
+                    <i class="fas fa-search"></i>
+                </button>
+            </div>
             <button id="nav-btn-auth" class="flex items-center justify-center gap-1.5 px-2 py-1.5 sm:px-3 rounded-lg border border-gray-600 bg-gray-800 hover:bg-gray-700 transition text-gray-200 text-xs font-bold max-w-[110px] sm:max-w-[160px] shrink-0" onclick="window.showAuthModal()">
+
                 <i class="fas fa-spinner fa-spin text-gray-400"></i>
-                <span class="truncate">確認中...</span>
             </button>
             <div class="flex gap-1 sm:gap-2 shrink-0">
                 <button id="nav-btn-settings" class="nav-btn flex items-center justify-center p-1.5 sm:px-3 sm:py-1.5" onclick="window.switchView('settings')"><i class="fas fa-cog"></i></button>
@@ -488,7 +516,7 @@
     <main class="flex-1 relative overflow-hidden flex justify-center items-center bg-[#1a1a2e]">
         
         <div id="view-month" class="view-container w-full h-full flex flex-col bg-white shadow-2xl overflow-hidden relative">
-            <div class="bg-white p-1.5 sm:p-3 flex justify-between items-center border-b border-gray-300 gap-1 sm:gap-2 shrink-0 min-w-0 w-full">
+            <div class="h-11 bg-white px-2 sm:px-3 flex justify-between items-center border-b border-gray-300 gap-1 sm:gap-2 shrink-0 min-w-0 w-full">
                 <div class="flex items-center gap-0.5 sm:gap-1 shrink-0">
                     <button onclick="window.changeMonthView(-1)" class="w-6 h-6 sm:w-8 sm:h-8 flex justify-center items-center rounded-full hover:bg-gray-200 shrink-0"><i class="fas fa-chevron-left text-[#4a5f73] text-xs sm:text-sm"></i></button>
                     <h2 id="month-view-title" class="text-[13px] sm:text-base font-bold text-[#4a5f73] tracking-normal sm:tracking-wider w-auto min-w-[70px] sm:min-w-[90px] text-center shrink-0 px-0.5">YYYY年 M月</h2>
@@ -523,7 +551,7 @@
         </div>
 
         <div id="view-week" class="view-container hidden w-full h-full flex flex-col bg-white shadow-2xl overflow-hidden relative">
-            <div class="bg-white p-1.5 sm:p-3 flex justify-between items-center border-b border-gray-300 z-20 shrink-0 gap-1 sm:gap-2 min-w-0 w-full">
+            <div class="h-11 bg-white px-2 sm:px-3 flex justify-between items-center border-b border-gray-300 z-20 shrink-0 gap-1 sm:gap-2 min-w-0 w-full">
                 <div class="flex items-center gap-0.5 sm:gap-1 shrink-0">
                     <button onclick="window.changeWeekView(-1)" class="w-6 h-6 sm:w-8 sm:h-8 flex justify-center items-center rounded-full hover:bg-gray-200 shrink-0"><i class="fas fa-chevron-left text-[#4a5f73] text-xs sm:text-sm"></i></button>
                     <h2 id="week-view-title" class="text-[13px] sm:text-base font-bold text-[#4a5f73] tracking-normal sm:tracking-wider w-auto min-w-[70px] sm:min-w-[90px] text-center shrink-0 px-0.5">YYYY年 M月</h2>
@@ -568,8 +596,170 @@
             </div>
         </div>
 
+        <div id="view-day" class="view-container hidden w-full h-full flex flex-col lg:flex-row bg-white shadow-2xl overflow-hidden relative">
+            <!-- 左半分：ヘッダー＋タイムライン＋週案簿＋タスク -->
+            <div id="day-animation-area" class="w-full lg:w-1/2 h-1/2 lg:h-full flex flex-col border-b lg:border-b-0 lg:border-r border-gray-300 min-h-0">
+                <!-- 上部日付＆ナビゲーションヘッダー（高さ h-11 固定・年月日大きめ表示・2段ボタンで横幅圧縮） -->
+                <div class="h-11 bg-white px-2 border-b border-gray-200 flex items-center justify-between gap-1.5 shrink-0 overflow-hidden flex-nowrap">
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <div class="flex items-baseline gap-0.5 whitespace-nowrap leading-none">
+                            <span id="day-view-year" class="text-base sm:text-lg font-bold text-[#1f2937]">YYYY年</span>
+                            <h2 id="day-view-date-title" class="text-base sm:text-lg font-bold text-[#1f2937]">M月D日 (曜)</h2>
+                            <span id="day-view-holiday" class="text-[9px] text-red-500 font-bold hidden ml-0.5"></span>
+                        </div>
+                        <button onclick="window.goToToday()" class="flex flex-col items-center justify-center bg-white text-blue-500 hover:bg-blue-50 px-1 py-0.5 rounded transition border border-blue-200 shadow-sm transform scale-90 sm:scale-100 shrink-0" title="今日に戻る">
+                            <span class="text-[8px] font-bold leading-none mb-0.5">本日</span>
+                            <div class="flex items-baseline leading-none">
+                                <span class="today-btn-date text-[9px] sm:text-xs font-bold"></span><span class="today-btn-day text-[7px] font-bold ml-0.5"></span>
+                            </div>
+                        </button>
+
+                    </div>
+                    <!-- 月・日クイック切替バー（年/月・日/曜日を上下2段にして見切れ防止） -->
+                    <div class="flex items-center gap-1 min-w-0 shrink">
+                        <div id="day-view-month-bar" class="flex items-center gap-0.5 bg-gray-50 border border-gray-200 rounded-md px-0.5 py-0.5 font-bold shrink-0"></div>
+                        <div id="day-view-date-bar" class="flex items-center gap-0.5 bg-gray-50 border border-gray-200 rounded-md px-0.5 py-0.5 font-bold shrink-0"></div>
+                    </div>
+                </div>
+
+
+
+                <!-- 終日予定バー（該当がある場合のみ表示） -->
+                <div id="day-view-allday-container" class="hidden border-b border-gray-200 bg-gray-50 px-2 py-0.5 flex items-center gap-2 shrink-0">
+                    <span class="text-[10px] font-bold text-gray-400 shrink-0">終日</span>
+                    <div id="day-view-allday-list" class="flex flex-wrap gap-1 flex-1"></div>
+                </div>
+
+                <!-- メイン2列（左：タイムライン / 右：週案簿＋タスク） -->
+                <div class="flex-1 flex min-h-0 overflow-hidden">
+                    <!-- タイムライン列（スクロールなし） -->
+                    <div class="w-[44%] h-full border-r border-gray-200 relative overflow-hidden bg-white" id="day-timeline-scroll">
+                        <div class="flex absolute inset-0 w-full h-full">
+                            <div id="day-time-labels" class="w-9 shrink-0 border-r border-gray-200 bg-gray-50 relative z-10 h-full"></div>
+                            <div id="day-timeline-grid" class="flex-1 relative timeline-bg h-full"></div>
+                        </div>
+                    </div>
+
+                    <!-- 週案簿＋タスク列（週案簿の縦幅を広げ、タスク欄を半分に調整） -->
+                    <div class="w-[56%] h-full overflow-hidden p-1.5 sm:p-2 bg-gray-50/40 flex flex-col gap-1.5 min-h-0">
+                        <!-- 週案簿リスト -->
+                        <div id="day-weekly-plan-list" class="flex-1 min-h-0 flex flex-col gap-1"></div>
+
+                        <!-- 本日のタスク -->
+                        <div class="h-[24%] min-h-[90px] max-h-[140px] shrink-0 bg-white rounded-lg border border-gray-200 p-2 shadow-sm flex flex-col overflow-hidden">
+                            <div class="flex justify-between items-center mb-1.5 pb-1 border-b border-gray-100 shrink-0">
+                                <h3 class="font-bold text-xs text-[#1f2937]">本日のタスク</h3>
+
+                                <button onclick="window.openAddTaskForDay()" class="text-blue-600 hover:text-blue-700 text-[10px] font-bold flex items-center gap-0.5">
+                                    <i class="fas fa-plus text-[9px]"></i> タスクを追加
+                                </button>
+                            </div>
+                            <div id="day-task-list" class="flex-1 overflow-y-auto custom-scrollbar space-y-1 pr-0.5"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右半分：日別メモ欄（テキスト＋手書き対応・方眼紙） -->
+            <div class="w-full lg:w-1/2 h-1/2 lg:h-full flex flex-col bg-white min-h-0">
+                <!-- メモツールバー -->
+                <div class="h-11 bg-gray-50 border-b border-gray-200 px-2 sm:px-3 flex items-center gap-1 overflow-x-auto hide-scrollbar shrink-0">
+                    <button type="button" id="day-draw-toggle-btn" onclick="window.toggleDayDrawMode(this)" class="w-8 h-8 text-gray-700 hover:bg-blue-50 hover:text-blue-600 rounded transition shrink-0 border border-gray-300 shadow-sm bg-white mr-1 flex items-center justify-center" title="手書きモード切替">
+                        <i class="fas fa-pen-fancy text-blue-500 text-sm pointer-events-none"></i>
+                    </button>
+                    <button type="button" onclick="window.handleDayMemoUndo()" class="p-1.5 text-gray-600 hover:bg-gray-200 rounded text-xs transition shrink-0" title="元に戻す"><i class="fas fa-undo"></i></button>
+                    <button type="button" onclick="window.handleDayMemoRedo()" class="p-1.5 text-gray-600 hover:bg-gray-200 rounded text-xs transition shrink-0" title="やり直し"><i class="fas fa-redo"></i></button>
+                    <div class="w-px h-4 bg-gray-300 mx-0.5 shrink-0"></div>
+
+                    <!-- テキスト入力ツール（手書きOFF時に表示） -->
+                    <div id="day-text-tools" class="flex items-center gap-0.5 shrink-0 flex-nowrap">
+                        <select onchange="document.execCommand('fontName', false, this.value); window.triggerAutoSaveDayMemo();" class="p-1 text-xs text-gray-600 bg-transparent hover:bg-gray-100 rounded outline-none cursor-pointer border border-transparent hover:border-gray-300 transition shrink-0 w-24 truncate" title="フォント">
+                            <option value="Noto Sans JP">標準フォント</option>
+                            <option value="Arial" style="font-family: Arial, sans-serif;">Arial</option>
+                            <option value="BIZ UDPGothic" style="font-family: 'BIZ UDPGothic', sans-serif;">BIZ UDPGothic</option>
+                            <option value="Meiryo" style="font-family: Meiryo, 'メイリオ', sans-serif;">メイリオ</option>
+                            <option value="MS PGothic" style="font-family: 'MS PGothic', sans-serif;">MS Pゴシック</option>
+                            <option value="MS PMincho" style="font-family: 'MS PMincho', serif;">MS P明朝</option>
+                        </select>
+                        <div class="w-px h-4 bg-gray-300 mx-0.5 shrink-0"></div>
+                        <button type="button" onmousedown="event.preventDefault()" onclick="document.execCommand('bold',false,null); window.triggerAutoSaveDayMemo();" class="p-1.5 text-gray-600 hover:bg-gray-200 rounded text-xs transition shrink-0" title="太字"><i class="fas fa-bold"></i></button>
+                        <button type="button" onmousedown="event.preventDefault()" onclick="document.execCommand('underline',false,null); window.triggerAutoSaveDayMemo();" class="p-1.5 text-gray-600 hover:bg-gray-200 rounded text-xs transition shrink-0" title="下線"><i class="fas fa-underline"></i></button>
+                        <button type="button" onmousedown="event.preventDefault()" onclick="document.execCommand('strikeThrough',false,null); window.triggerAutoSaveDayMemo();" class="p-1.5 text-gray-600 hover:bg-gray-200 rounded text-xs transition shrink-0" title="取り消し線"><i class="fas fa-strikethrough"></i></button>
+                        <div class="w-px h-4 bg-gray-300 mx-0.5 shrink-0"></div>
+                        <button type="button" onmousedown="event.preventDefault()" onclick="window.toggleColorPalette('foreColor', this)" class="p-1 text-gray-600 hover:bg-gray-200 rounded transition flex flex-col items-center justify-center w-7 h-7 shrink-0" title="文字色">
+                            <div class="flex items-center justify-center gap-0.5"><i class="fas fa-font text-xs"></i><i class="fas fa-caret-down text-[8px] text-gray-400"></i></div>
+                            <div class="w-3.5 h-0.5 bg-black rounded-sm mt-0.5 shrink-0"></div>
+                        </button>
+                        <button type="button" onmousedown="event.preventDefault()" onclick="window.toggleColorPalette('hiliteColor', this)" class="p-1 text-gray-600 hover:bg-gray-200 rounded transition flex flex-col items-center justify-center w-7 h-7 shrink-0" title="文字背景色">
+                            <div class="flex items-center justify-center gap-0.5"><i class="fas fa-fill-drip text-xs"></i><i class="fas fa-caret-down text-[8px] text-gray-400"></i></div>
+                            <div class="w-3.5 h-0.5 bg-transparent border border-gray-300 rounded-sm mt-0.5 shrink-0"></div>
+                        </button>
+                        <div class="w-px h-4 bg-gray-300 mx-0.5 shrink-0"></div>
+                        <button type="button" onmousedown="event.preventDefault()" onclick="document.execCommand('insertUnorderedList',false,null); window.triggerAutoSaveDayMemo();" class="p-1.5 text-gray-600 hover:bg-gray-200 rounded text-xs transition shrink-0" title="箇条書き"><i class="fas fa-list-ul"></i></button>
+                        <button type="button" onmousedown="event.preventDefault()" onclick="document.execCommand('insertOrderedList',false,null); window.triggerAutoSaveDayMemo();" class="p-1.5 text-gray-600 hover:bg-gray-200 rounded text-xs transition shrink-0" title="段落番号"><i class="fas fa-list-ol"></i></button>
+                        <div class="w-px h-4 bg-gray-300 mx-0.5 shrink-0"></div>
+                        <button type="button" onmousedown="event.preventDefault()" onclick="document.execCommand('indent',false,null); window.triggerAutoSaveDayMemo();" class="p-1.5 text-gray-600 hover:bg-gray-200 rounded text-xs transition shrink-0" title="インデントを増やす"><i class="fas fa-indent"></i></button>
+                        <button type="button" onmousedown="event.preventDefault()" onclick="document.execCommand('outdent',false,null); window.triggerAutoSaveDayMemo();" class="p-1.5 text-gray-600 hover:bg-gray-200 rounded text-xs transition shrink-0" title="インデントを減らす"><i class="fas fa-outdent"></i></button>
+                        <div class="w-px h-4 bg-gray-300 mx-0.5 shrink-0"></div>
+                        <button type="button" onmousedown="event.preventDefault()" onclick="document.execCommand('justifyLeft',false,null); window.triggerAutoSaveDayMemo();" class="p-1.5 text-gray-600 hover:bg-gray-200 rounded text-xs transition shrink-0" title="左揃え"><i class="fas fa-align-left"></i></button>
+                        <button type="button" onmousedown="event.preventDefault()" onclick="document.execCommand('justifyCenter',false,null); window.triggerAutoSaveDayMemo();" class="p-1.5 text-gray-600 hover:bg-gray-200 rounded text-xs transition shrink-0" title="中央揃え"><i class="fas fa-align-center"></i></button>
+                        <button type="button" onmousedown="event.preventDefault()" onclick="document.execCommand('justifyRight',false,null); window.triggerAutoSaveDayMemo();" class="p-1.5 text-gray-600 hover:bg-gray-200 rounded text-xs transition shrink-0" title="右揃え"><i class="fas fa-align-right"></i></button>
+                        <div class="w-px h-4 bg-gray-300 mx-0.5 shrink-0"></div>
+                        <button type="button" onmousedown="event.preventDefault()" onclick="document.execCommand('insertHorizontalRule',false,null); window.triggerAutoSaveDayMemo();" class="p-1.5 text-gray-600 hover:bg-gray-200 rounded text-xs transition shrink-0" title="区切り線"><i class="fas fa-minus"></i></button>
+                    </div>
+
+                    <!-- 手書きツール（手書きON時に表示） -->
+                    <div id="day-draw-tools" class="hidden items-center gap-1.5 shrink-0">
+                        <div class="flex items-center gap-0.5 bg-gray-200/70 p-0.5 rounded shrink-0">
+                            <button onclick="window.setDayDrawTool('pen', this)" class="day-draw-tool-btn px-2 py-0.5 bg-white shadow-sm border border-gray-200 rounded text-[10px] font-bold text-gray-700 transition flex items-center shrink-0 whitespace-nowrap"><i class="fas fa-pen mr-1 text-[#4a5f73]"></i>ペン</button>
+                            <button onclick="window.setDayDrawTool('marker', this)" class="day-draw-tool-btn px-2 py-0.5 bg-transparent text-gray-500 border border-transparent rounded text-[10px] font-bold transition hover:bg-gray-200 flex items-center shrink-0 whitespace-nowrap"><i class="fas fa-highlighter mr-1 text-yellow-500"></i>マーカー</button>
+                            <button onclick="window.setDayDrawTool('eraser', this)" class="day-draw-tool-btn px-2 py-0.5 bg-transparent text-gray-500 border border-transparent rounded text-[10px] font-bold transition hover:bg-gray-200 flex items-center shrink-0 whitespace-nowrap"><i class="fas fa-eraser mr-1 text-gray-400"></i>消しゴム</button>
+                        </div>
+
+                        <div class="flex items-center gap-0.5 shrink-0">
+                            <button onclick="window.setDayDrawWeight(1, this)" class="day-draw-weight-btn w-6 h-6 flex items-center justify-center rounded hover:bg-gray-200 transition bg-transparent shrink-0"><div class="w-3.5 h-px bg-gray-800 pointer-events-none"></div></button>
+                            <button onclick="window.setDayDrawWeight(3, this)" class="day-draw-weight-btn w-6 h-6 flex items-center justify-center rounded bg-gray-300 transition shrink-0"><div class="w-3.5 h-0.5 bg-gray-800 pointer-events-none"></div></button>
+                            <button onclick="window.setDayDrawWeight(6, this)" class="day-draw-weight-btn w-6 h-6 flex items-center justify-center rounded hover:bg-gray-200 transition bg-transparent shrink-0"><div class="w-3.5 h-1 bg-gray-800 pointer-events-none"></div></button>
+                        </div>
+
+                        <div class="w-px h-4 bg-gray-300 shrink-0" id="day-draw-color-divider"></div>
+
+                        <div id="day-draw-color-pen" class="flex items-center gap-1 shrink-0">
+                            <button onclick="window.setDayDrawColor('#000000', this)" class="day-draw-color-btn w-4 h-4 rounded-full bg-black ring-2 ring-offset-1 ring-blue-500 transition shrink-0"></button>
+                            <button onclick="window.setDayDrawColor('#ef4444', this)" class="day-draw-color-btn w-4 h-4 rounded-full bg-red-500 border border-gray-300 transition shrink-0"></button>
+                            <button onclick="window.setDayDrawColor('#3b82f6', this)" class="day-draw-color-btn w-4 h-4 rounded-full bg-blue-500 border border-gray-300 transition shrink-0"></button>
+                        </div>
+
+                        <div id="day-draw-color-marker" class="hidden items-center gap-1 shrink-0">
+                            <button onclick="window.setDayDrawColor('#84cc16', this)" class="day-draw-color-btn w-4 h-4 rounded-full bg-lime-500 border border-gray-300 transition shrink-0"></button>
+                            <button onclick="window.setDayDrawColor('#eab308', this)" class="day-draw-color-btn w-4 h-4 rounded-full bg-yellow-500 transition shrink-0"></button>
+                            <button onclick="window.setDayDrawColor('#ec4899', this)" class="day-draw-color-btn w-4 h-4 rounded-full bg-pink-500 border border-gray-300 transition shrink-0"></button>
+                        </div>
+
+                        <div class="w-px h-4 bg-gray-300 shrink-0" id="day-draw-shape-divider"></div>
+
+                        <div id="day-draw-shape-tools" class="flex items-center gap-0.5 bg-gray-200/70 p-0.5 rounded shrink-0">
+                            <button onclick="window.setDayDrawShape('freehand', this)" class="day-draw-shape-btn px-1.5 py-0.5 bg-white shadow-sm border border-gray-200 rounded text-[10px] font-bold text-gray-700 transition flex items-center shrink-0 whitespace-nowrap"><i class="fas fa-wave-square mr-1 text-gray-500"></i>フリー</button>
+                            <button onclick="window.setDayDrawShape('line', this)" class="day-draw-shape-btn px-1.5 py-0.5 bg-transparent text-gray-500 border border-transparent rounded text-[10px] font-bold transition hover:bg-gray-200 flex items-center shrink-0 whitespace-nowrap"><i class="fas fa-minus mr-1 text-gray-500"></i>直線</button>
+                            <button onclick="window.setDayDrawShape('rect', this)" class="day-draw-shape-btn px-1.5 py-0.5 bg-transparent text-gray-500 border border-transparent rounded text-[10px] font-bold transition hover:bg-gray-200 flex items-center shrink-0 whitespace-nowrap"><i class="far fa-square mr-1 text-gray-500"></i>四角形</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 方眼紙メモ本体（テキスト＋Canvas） -->
+                <div class="flex-1 relative w-full h-full min-h-0 overflow-y-auto custom-scrollbar day-memo-grid" id="day-memo-scroll-area">
+                    <div class="relative w-full min-h-full h-max" id="day-memo-canvas-wrapper">
+                        <div id="day-memo-content" contenteditable="true" oninput="window.triggerAutoSaveDayMemo()" class="w-full min-h-full outline-none text-gray-800 leading-relaxed bg-transparent text-sm p-4 z-0 break-words pb-32"></div>
+                        <canvas id="day-memo-canvas" class="absolute top-0 left-0 w-full h-full z-10 pointer-events-none" style="touch-action: auto;"></canvas>
+                        <canvas id="day-memo-overlay-canvas" class="absolute top-0 left-0 w-full h-full z-20 pointer-events-none" style="touch-action: none;"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
         <div id="view-weekly-plan" class="view-container hidden w-full h-full flex flex-col bg-white shadow-2xl overflow-hidden relative">
-            <div class="bg-white p-1.5 sm:p-3 flex justify-between items-center border-b border-gray-300 z-20 shrink-0 min-w-0 w-full">
+            <div class="h-11 bg-white px-2 sm:px-3 flex justify-between items-center border-b border-gray-300 z-20 shrink-0 min-w-0 w-full">
                 <div class="flex items-center gap-0.5 sm:gap-1 shrink-0">
                     <button onclick="window.changeWeeklyPlanView(-1)" class="w-6 h-6 sm:w-8 sm:h-8 flex justify-center items-center rounded-full hover:bg-gray-200 shrink-0"><i class="fas fa-chevron-left text-[#4a5f73] text-xs sm:text-sm"></i></button>
                     <h2 id="weekly-plan-title" class="text-[13px] sm:text-base font-bold text-[#4a5f73] tracking-normal sm:tracking-wider w-auto min-w-[70px] sm:min-w-[90px] text-center shrink-0 px-0.5">YYYY年 M月</h2>
@@ -589,7 +779,7 @@
         </div>
         
         <div id="view-unit-plan" class="view-container hidden w-full h-full flex flex-col bg-white shadow-2xl overflow-hidden relative">
-            <div class="bg-white p-2 sm:p-3 border-b border-gray-300 flex flex-wrap justify-between items-center z-40 sticky top-0 shrink-0 gap-2">
+            <div class="min-h-[2.75rem] sm:h-11 bg-white px-2 sm:px-3 py-1 sm:py-0 border-b border-gray-300 flex flex-wrap justify-between items-center z-40 sticky top-0 shrink-0 gap-2">
                 <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                     <h2 class="text-sm sm:text-base font-bold text-[#4a5f73] shrink-0"><i class="fas fa-map mr-1.5 text-[#4a5f73]"></i> 単元計画</h2>
                     <div class="flex bg-gray-100 rounded-md p-0.5 sm:p-1 items-center gap-0.5 shadow-inner ml-1 sm:ml-2 shrink-0" id="unit-plan-grade-group">
@@ -610,9 +800,9 @@
             </div>
         </div>
         <div id="view-agenda" class="view-container hidden w-full h-full flex flex-col bg-gray-100 shadow-2xl overflow-hidden relative">
-            <div class="bg-white p-3 border-b border-gray-300 shrink-0 flex justify-between items-center gap-2 min-w-0 w-full">
+            <div class="h-11 bg-white px-2 sm:px-3 border-b border-gray-300 shrink-0 flex justify-between items-center gap-2 min-w-0 w-full">
                 <div class="flex items-center gap-1 sm:gap-2 shrink-0">
-                    <h2 class="text-sm sm:text-base font-bold text-[#4a5f73] shrink-0"><i class="fas fa-list-ul mr-1.5 text-[#4a5f73]"></i> 予定・タスクの一覧</h2>
+                    <h2 class="text-sm sm:text-base font-bold text-[#4a5f73] shrink-0"><i class="fas fa-list-ul mr-1.5 text-[#4a5f73]"></i> スケジュール・タスク 一覧</h2>
                     <button onclick="window.goToToday()" class="ml-1 sm:ml-4 flex flex-col items-center justify-center bg-white text-blue-500 hover:bg-blue-50 px-1.5 py-0.5 rounded transition border border-blue-200 shadow-sm transform scale-90 sm:scale-100 shrink-0" title="今日に戻る">
                         <span class="text-[8px] font-bold leading-none mb-0.5">本日</span>
                         <div class="flex items-baseline leading-none">
@@ -631,18 +821,17 @@
             </div>
             <div class="flex-1 flex flex-col sm:flex-row overflow-hidden p-2 gap-2">
                 <div class="flex-1 flex flex-col bg-white rounded overflow-hidden">
-                    <div class="bg-gray-50 px-3 py-2 border-b border-gray-200 font-bold text-[#4a5f73] text-sm"><i class="far fa-calendar-alt"></i> 今後のスケジュール</div>
                     <div id="agenda-view-list" class="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar"></div>
                 </div>
                 <div class="w-full sm:w-1/3 flex flex-col bg-white rounded overflow-hidden h-64 sm:h-auto shrink-0">
-                    <div class="bg-red-50 px-3 py-2 border-b border-red-100 font-bold text-red-600 text-sm"><i class="fas fa-exclamation-circle"></i> 未完了タスク (本日迄)</div>
                     <div id="agenda-incomplete-tasks" class="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar bg-gray-50/50"></div>
                 </div>
             </div>
         </div>
 
+
         <div id="view-memo" class="view-container hidden w-full h-full flex flex-col bg-white shadow-2xl overflow-hidden relative">
-            <div class="h-12 bg-gray-50 border-b border-gray-200 flex items-center justify-between px-3 shrink-0 sm:hidden">
+            <div class="h-11 bg-gray-50 border-b border-gray-200 flex items-center justify-between px-3 shrink-0 sm:hidden">
                 <button onclick="window.toggleMemoSidebar()" class="text-[#4a5f73] text-sm font-bold"><i class="fas fa-bars mr-1"></i> フォルダ</button>
                 <button onclick="window.openMemoEdit()" class="text-blue-500 font-bold text-sm"><i class="fas fa-edit mr-1"></i> 新規作成</button>
             </div>
@@ -670,7 +859,7 @@
                 <div id="memo-sidebar-overlay" class="absolute inset-0 bg-black/20 z-10 hidden sm:hidden" onclick="window.toggleMemoSidebar()"></div>
 
                 <div class="flex-1 flex flex-col h-full bg-white relative min-w-0">
-                    <div class="h-12 border-b border-gray-200 flex justify-between items-center px-4 shrink-0 hidden sm:flex bg-white">
+                    <div class="h-11 border-b border-gray-200 flex justify-between items-center px-4 shrink-0 hidden sm:flex bg-white">
                         <div class="flex items-center gap-2">
                             <button id="memo-sidebar-open-btn-pc" onclick="window.toggleMemoSidebar()" class="text-gray-500 hover:text-blue-500 mr-2 hidden p-1.5 rounded hover:bg-gray-100 transition" title="フォルダを開く"><i class="fas fa-folder text-lg"></i></button>
                             
@@ -722,7 +911,7 @@
         </div>
 
         <div id="view-settings" class="view-container hidden w-full h-full flex flex-col bg-white shadow-2xl overflow-hidden relative">
-            <div class="bg-white p-3 sm:p-4 border-b border-gray-300 flex justify-between items-center z-10 sticky top-0 shrink-0">
+            <div class="h-11 bg-white px-3 sm:px-4 border-b border-gray-300 flex justify-between items-center z-10 sticky top-0 shrink-0">
                 <h2 class="text-base sm:text-lg font-bold text-[#4a5f73]"><i class="fas fa-cog mr-1.5 text-[#4a5f73]"></i> 設定</h2>
                 <button onclick="window.saveSettings()" class="px-4 py-1.5 bg-[#4a5f73] text-white rounded text-sm font-bold hover:bg-[#3b4c5c] shadow-sm transition">設定を保存</button>
             </div>
@@ -829,8 +1018,20 @@
         </div>
     </div>
 
+    <!-- グローバル検索結果モーダル -->
+    <div id="search-result-modal" class="fixed inset-0 bg-black/40 z-[170] hidden justify-center items-center backdrop-blur-sm" onmousedown="if(event.target === this) window.closeSearchModal()">
+        <div class="bg-white rounded-xl shadow-2xl p-4 w-[95%] max-w-lg max-h-[80vh] modal-animate border border-gray-200 flex flex-col">
+            <div class="flex justify-between items-center border-b border-gray-200 pb-2 mb-2 shrink-0">
+                <h3 class="font-bold text-sm text-[#4a5f73]"><i class="fas fa-search text-blue-500 mr-1.5"></i>検索結果：<span id="search-query-label" class="text-blue-600"></span></h3>
+                <button onclick="window.closeSearchModal()" class="text-gray-400 hover:text-gray-700 w-6 h-6 flex justify-center items-center rounded-full hover:bg-gray-200 transition"><i class="fas fa-times"></i></button>
+            </div>
+            <div id="search-result-list" class="flex-1 overflow-y-auto custom-scrollbar space-y-2 pr-1"></div>
+        </div>
+    </div>
+
     <!-- PDF出力専用の印刷コンテナ -->
     <div id="backup-print-area" class="hidden"></div>
+
 
     <div id="memo-edit-modal" class="fixed inset-0 z-[150] hidden bg-white flex-col">
         <div class="flex-1 flex flex-col bg-white overflow-hidden relative w-full h-full">
@@ -1344,12 +1545,15 @@
                         if (authBtn) {
                             authBtn.onclick = window.logout;
                             if (user.isAnonymous) {
-                                authBtn.innerHTML = '<i class="fas fa-user-secret text-yellow-400"></i><span class="truncate">ゲスト</span>';
+                                authBtn.innerHTML = '<i class="fas fa-user-secret text-yellow-400"></i>';
+                                authBtn.title = 'ゲスト（クリックでログアウト）';
                             } else {
-                                authBtn.innerHTML = `<i class="fas fa-user-check text-green-400"></i><span class="truncate" title="${user.email}">${user.email}</span>`;
+                                authBtn.innerHTML = '<i class="fas fa-user-check text-green-400"></i>';
+                                authBtn.title = `${user.email}（クリックでログアウト）`;
                             }
-                            authBtn.className = 'flex items-center justify-center gap-1.5 px-2 py-1.5 sm:px-3 rounded-lg border border-[#3b4c5c] bg-[#2a3746] hover:bg-[#3b4c5c] transition text-white text-xs font-bold max-w-[110px] sm:max-w-[180px] shrink-0';
+                            authBtn.className = 'flex items-center justify-center p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg border border-[#3b4c5c] bg-[#2a3746] hover:bg-[#3b4c5c] transition text-white text-xs font-bold shrink-0';
                         }
+
                         if (emailDisp) {
                             emailDisp.textContent = user.isAnonymous ? "ゲストユーザー (お試し中)" : user.email;
                         }
@@ -1365,9 +1569,11 @@
                         
                         if (authBtn) {
                             authBtn.onclick = window.showAuthModal;
-                            authBtn.innerHTML = '<i class="fas fa-sign-in-alt text-gray-300"></i><span class="truncate">ログイン</span>';
-                            authBtn.className = 'flex items-center justify-center gap-1.5 px-2 py-1.5 sm:px-3 rounded-lg border border-gray-600 bg-gray-800 hover:bg-gray-700 transition text-gray-200 text-xs font-bold max-w-[110px] sm:max-w-[160px] shrink-0';
+                            authBtn.innerHTML = '<i class="fas fa-sign-in-alt text-gray-300"></i>';
+                            authBtn.title = 'ログイン';
+                            authBtn.className = 'flex items-center justify-center p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg border border-gray-600 bg-gray-800 hover:bg-gray-700 transition text-gray-200 text-xs font-bold shrink-0';
                         }
+
                         if (emailDisp) {
                             emailDisp.textContent = "未ログイン";
                         }
@@ -3025,7 +3231,9 @@ window.executeCopy = () => {
 
         document.addEventListener('DOMContentLoaded', () => {
             window.initColorPalette();
-            window.initMemoCanvas(); 
+            window.initMemoCanvas();
+            window.initDayMemoCanvas();
+
 
             const memoEditor = document.getElementById('memo-edit-content');
             if (memoEditor) {
@@ -3098,11 +3306,13 @@ window.executeCopy = () => {
         window.renderCurrentView = () => {
             if (currentView === 'month') renderMonthView();
             else if (currentView === 'week') renderWeekView();
+            else if (currentView === 'day') renderDayView();
             else if (currentView === 'agenda') renderAgendaView();
             else if (currentView === 'weekly-plan') renderWeeklyPlanView();
             else if (currentView === 'memo') window.renderMemoList();
             else if (currentView === 'unit-plan') window.renderUnitPlanView();
         };
+
 
         window.handleStartTimeChange = () => {
             const startDateStr = document.getElementById('add-modal-start-date').value;
@@ -3806,7 +4016,8 @@ window.handleCellClick = function(viewType, dateStr, hour) {
         };
 
         window.updateCurrentTimeLineInWeekView = () => {
-            if (currentView !== 'week') return;
+            if (currentView !== 'week' && currentView !== 'day') return;
+
             const now = new Date();
             const hour = now.getHours();
             const min = now.getMinutes();
@@ -4107,7 +4318,668 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             }
         };
 
+        // ==========================================
+        // === 日カレンダー (Day View) & 日別メモ ===
+        // ==========================================
+        window.changeDayView = (offsetDays) => {
+            window.saveDayMemoLocally();
+            calendarDisplayDate.setDate(calendarDisplayDate.getDate() + offsetDays);
+            renderDayView();
+        };
+
+        window.selectDayViewDate = (dateStr) => {
+            window.saveDayMemoLocally();
+            const [y, m, d] = dateStr.split('-').map(Number);
+            calendarDisplayDate = new Date(y, m - 1, d);
+            renderDayView();
+        };
+
+        window.changeDayViewMonth = (offsetMonths) => {
+            window.saveDayMemoLocally();
+            calendarDisplayDate.setMonth(calendarDisplayDate.getMonth() + offsetMonths);
+            renderDayView();
+        };
+
+        window.openAddTaskForDay = () => {
+            const dStr = getFormatDateStr(calendarDisplayDate);
+            window.openAddMenu(dStr, null, true);
+            const taskRadio = document.querySelector('input[name="add-type"][value="task"]');
+            if (taskRadio) {
+                taskRadio.checked = true;
+                window.toggleAddModalType();
+            }
+        };
+
+        const renderDayView = () => {
+            window.autoApplyBaseTimetableToWeek();
+
+            const cur = new Date(calendarDisplayDate);
+            const curStr = getFormatDateStr(cur);
+            const todayStr = getFormatDateStr(new Date());
+            const isToday = curStr === todayStr;
+            const holiName = getHolidayName(cur);
+
+            // 1. ヘッダー日付
+            document.getElementById('day-view-year').textContent = `${cur.getFullYear()}年`;
+            document.getElementById('day-view-date-title').textContent = `${cur.getMonth() + 1}月${cur.getDate()}日 (${DAYS_STR[cur.getDay()]})`;
+            const holiEl = document.getElementById('day-view-holiday');
+            if (holiName) {
+                holiEl.textContent = holiName;
+                holiEl.classList.remove('hidden');
+            } else {
+                holiEl.classList.add('hidden');
+            }
+
+            // 2. 月切替バー（「年」「月」を上下に改行）
+            const prevM = new Date(cur.getFullYear(), cur.getMonth() - 1, 1);
+            const nextM = new Date(cur.getFullYear(), cur.getMonth() + 1, 1);
+            document.getElementById('day-view-month-bar').innerHTML = `
+                <button onclick="window.changeDayViewMonth(-1)" class="px-1 py-1 text-gray-500 hover:bg-gray-200 rounded shrink-0"><i class="fas fa-caret-left text-[10px]"></i></button>
+                <button onclick="window.changeDayViewMonth(-1)" class="px-1 py-0.5 text-gray-600 hover:bg-gray-200 rounded shrink-0 flex flex-col items-center leading-none">
+                    <span class="text-[7px] opacity-75">${prevM.getFullYear()}年</span>
+                    <span class="text-[10px] font-bold mt-0.5">${prevM.getMonth() + 1}月</span>
+                </button>
+                <span class="px-1.5 py-0.5 bg-blue-600 text-white rounded shadow-sm shrink-0 flex flex-col items-center leading-none">
+                    <span class="text-[7px] opacity-90">${cur.getFullYear()}年</span>
+                    <span class="text-[10px] font-bold mt-0.5">${cur.getMonth() + 1}月</span>
+                </span>
+                <button onclick="window.changeDayViewMonth(1)" class="px-1 py-0.5 text-gray-600 hover:bg-gray-200 rounded shrink-0 flex flex-col items-center leading-none">
+                    <span class="text-[7px] opacity-75">${nextM.getFullYear()}年</span>
+                    <span class="text-[10px] font-bold mt-0.5">${nextM.getMonth() + 1}月</span>
+                </button>
+                <button onclick="window.changeDayViewMonth(1)" class="px-1 py-1 text-gray-500 hover:bg-gray-200 rounded shrink-0"><i class="fas fa-caret-right text-[10px]"></i></button>
+            `;
+
+            // 3. 日付切替バー（「日」「曜日」を上下に改行・前後3日ずつ計7日分を表示）
+            let dateBarHtml = `<button onclick="window.changeDayView(-1)" class="px-1 py-1 text-gray-500 hover:bg-gray-200 rounded shrink-0"><i class="fas fa-caret-left text-[10px]"></i></button>`;
+            for (let offset = -3; offset <= 3; offset++) {
+                const d = new Date(cur);
+                d.setDate(cur.getDate() + offset);
+                const dStr = getFormatDateStr(d);
+                const isActive = offset === 0;
+                const isBtnToday = dStr === todayStr;
+                const cls = isActive
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : (d.getDay() === 0 || getHolidayName(d) ? 'text-red-500 hover:bg-gray-200' : (d.getDay() === 6 ? 'text-blue-500 hover:bg-gray-200' : 'text-gray-600 hover:bg-gray-200'));
+                const todayRing = (isBtnToday && !isActive) ? 'ring-1 ring-blue-400' : '';
+                dateBarHtml += `
+                    <button onclick="window.selectDayViewDate('${dStr}')" class="px-1.5 py-0.5 rounded shrink-0 transition flex flex-col items-center leading-none ${cls} ${todayRing}">
+                        <span class="text-[10px] font-bold">${d.getDate()}</span>
+                        <span class="text-[7px] opacity-85 mt-0.5">(${DAYS_STR[d.getDay()]})</span>
+                    </button>`;
+            }
+            dateBarHtml += `<button onclick="window.changeDayView(1)" class="px-1 py-1 text-gray-500 hover:bg-gray-200 rounded shrink-0"><i class="fas fa-caret-right text-[10px]"></i></button>`;
+            document.getElementById('day-view-date-bar').innerHTML = dateBarHtml;
+
+
+
+            // 4. タイムライン描画 (5:00〜23:00)
+            let timeLabelsHtml = '';
+            for (let i = 5; i <= 23; i++) {
+                const topPct = ((i - 5) / 19) * 100;
+                timeLabelsHtml += `<div class="absolute w-full text-right pr-1.5 text-[9px] text-gray-500 -mt-1.5" style="top: ${topPct}%;">${i}:00</div>`;
+            }
+            document.getElementById('day-time-labels').innerHTML = timeLabelsHtml;
+
+            let timeEvents = [];
+            let allDayEvents = [];
+            for (const dateKey in allPlanners) {
+                let events = allPlanners[dateKey].events ? [...allPlanners[dateKey].events] : [];
+                events = events.concat(getSpecialClassesAsEvents(dateKey));
+                events.forEach(ev => {
+                    const sDate = ev.start ? ev.start.split('T')[0] : dateKey;
+                    const eDate = ev.end ? ev.end.split('T')[0] : sDate;
+                    if (curStr >= sDate && curStr <= eDate) {
+                        if (ev.isAllDay) {
+                            allDayEvents.push({ ...ev, originalDateKey: dateKey });
+                        } else {
+                            let drawStart = (curStr === sDate && ev.start && ev.start.includes('T')) ? ev.start.split('T')[1] : "05:00";
+                            let drawEnd = (curStr === eDate && ev.end && ev.end.includes('T')) ? ev.end.split('T')[1] : "23:00";
+                            timeEvents.push({ ...ev, drawStart, drawEnd, originalDateKey: dateKey });
+                        }
+                    }
+                });
+            }
+
+            // 終日予定バー
+            const allDayContainer = document.getElementById('day-view-allday-container');
+            const allDayList = document.getElementById('day-view-allday-list');
+            if (allDayEvents.length > 0) {
+                allDayContainer.classList.remove('hidden');
+                allDayList.innerHTML = allDayEvents.map(ev => `
+                    <div class="px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer hover:brightness-95 ${getEventColorClass(ev.category)}" onclick="window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')">${ev.title}</div>
+                `).join('');
+            } else {
+                allDayContainer.classList.add('hidden');
+                allDayList.innerHTML = '';
+            }
+
+            // タイムライン本体
+            let tlHtml = `<div class="absolute inset-0 flex flex-col pointer-events-auto z-0">`;
+            for (let h = 5; h < 24; h++) {
+                tlHtml += `<div class="timeline-cell w-full cursor-pointer hover:bg-blue-50/40 transition-colors border-b border-transparent" style="height: calc(100% / 19);" onclick="window.openAddMenu('${curStr}', '${String(h).padStart(2, '0')}:00', false)"></div>`;
+            }
+            tlHtml += `</div>`;
+
+            packTimeEvents(timeEvents);
+            timeEvents.forEach(ev => {
+                const leftStr = `calc(${(ev.colIndex / ev.numCols) * 100}% + 3px)`;
+                const widthStr = `calc(${(1 / ev.numCols) * 100}% - 6px)`;
+                const heightPct = Math.max(1.5, ev.endPos - ev.startPos);
+                const bgColorClass = getEventColorClass(ev.category);
+                const locStr = ev.location ? ` (${ev.location})` : '';
+                tlHtml += `
+                    <div class="absolute rounded px-1.5 py-0.5 overflow-hidden flex flex-col leading-tight shadow-sm border z-20 cursor-pointer hover:brightness-95 transition ${bgColorClass}" style="top: ${ev.startPos}%; left: ${leftStr}; width: ${widthStr}; height: ${heightPct}%;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')">
+                        <span class="text-[9px] opacity-80 font-bold">${ev.drawStart} - ${ev.drawEnd}</span>
+                        <span class="text-[10px] font-bold truncate">${ev.title}${locStr}</span>
+                    </div>`;
+            });
+
+            if (isToday) {
+                const now = new Date();
+                const hour = now.getHours();
+                const min = now.getMinutes();
+                if (hour >= 5 && hour < 24) {
+                    const topPct = ((hour - 5) * 60 + min) / (19 * 60) * 100;
+                    tlHtml += `<div class="absolute left-0 right-0 z-30 pointer-events-none flex items-center current-time-line" style="top: ${topPct}%; margin-top: -3px;">
+                        <div class="w-2 h-2 rounded-full bg-red-500 absolute -left-1"></div>
+                        <div class="h-[2px] bg-red-500 w-full"></div>
+                    </div>`;
+                }
+            }
+            document.getElementById('day-timeline-grid').innerHTML = tlHtml;
+
+            // 5. 週案簿リスト描画（朝・1〜6限・昼・放課後：コンパクト＋週案簿と同色分け）
+            const data = allPlanners[curStr] || {};
+            const ttType = getTtType(curStr);
+            const ttPeriods = (ttType !== 'none' && globalSettings.timetables[ttType])
+                ? globalSettings.timetables[ttType].periods.filter(p => p.id !== 'p_allday' && !p.isAllDay)
+                : [];
+            const lessonCount = data.lessonCount !== undefined ? data.lessonCount : ttPeriods.length;
+
+            const startOfWeek = new Date(cur);
+            startOfWeek.setDate(cur.getDate() - (cur.getDay() === 0 ? 7 : cur.getDay()) + 1);
+            const techCountsMap = calculateTechCountsForWeek(startOfWeek);
+
+            const wpRows = [{ type: 'special', id: 'sp_morning', name: '朝', time: '08:35' }];
+            for (let i = 0; i < Math.max(lessonCount, 0); i++) {
+                if (ttPeriods[i]) wpRows.push({ type: 'period', period: ttPeriods[i], index: i });
+                if (i === 3) wpRows.push({ type: 'special', id: 'sp_noon', name: '昼', time: '13:10' });
+            }
+            if (lessonCount <= 3) wpRows.push({ type: 'special', id: 'sp_noon', name: '昼', time: '13:10' });
+            wpRows.push({ type: 'special', id: 'sp_after_school', name: '放', time: '17:30' });
+
+            let wpHtml = '';
+            wpRows.forEach(row => {
+                if (row.type === 'special') {
+                    const cData = (data.classes && data.classes[row.id]) ? data.classes[row.id] : {};
+                    const isCut = cData.isCut;
+                    const title = cData.title || '';
+                    const memo = cData.memo || '';
+                    let spColor = 'bg-white border-gray-200 hover:bg-gray-50';
+                    if (isCut) spColor = 'bg-gray-100 text-gray-400 border-dashed border-gray-300';
+                    else if (title || memo) spColor = cData.category ? getEventColorClass(cData.category) : 'bg-yellow-50 text-yellow-800 border-yellow-200 hover:bg-yellow-100';
+
+                    wpHtml += `
+                        <div onclick="window.openWeeklyPlanModal('${curStr}', '${row.id}', '${row.name}')" class="flex rounded border overflow-hidden cursor-pointer transition ${spColor}">
+                            <div class="w-10 sm:w-12 bg-orange-50/60 border-r border-black/10 px-1 py-0.5 flex flex-col justify-center items-center shrink-0">
+                                <span class="text-[10px] font-bold text-gray-600 leading-none">${row.name}</span>
+                            </div>
+                            <div class="flex-1 px-1.5 py-0.5 min-w-0 flex items-center gap-1.5">
+                                ${isCut ? '<span class="text-[10px] font-bold">カット</span>' : (
+                                    (title || memo)
+                                        ? `<span class="text-[10px] font-bold truncate">${title}</span>${memo ? `<span class="text-[9px] opacity-75 truncate">${memo}</span>` : ''}`
+                                        : '<span class="text-[9px] text-gray-300">予定なし</span>'
+                                )}
+                            </div>
+                        </div>`;
+                } else {
+                    const p = row.period;
+                    const cData = getPeriodClass(curStr, p, cur);
+                    let contentHtml = '<span class="text-[9px] text-gray-300">空きコマ</span>';
+                    let cardColor = 'bg-white border-gray-200 hover:bg-gray-50';
+                    if (cData && !cData.disabled) {
+                        cardColor = getClassColorClass(cData.cls, cData.sub, cData.isSelfStudy);
+                        let unitTask = '';
+                        if (cData.unitPlanIdx !== undefined && cData.unitPlanIdx !== null && cData.unitPlanIdx !== '') {
+                            let grade = cData.cls.startsWith('1') ? '1' : (cData.cls.startsWith('2') ? '2' : (cData.cls.startsWith('3') ? '3' : null));
+                            if (grade && cData.sub) {
+                                const pk = `${grade}_${cData.sub}`;
+                                if (allUnitPlans[pk] && allUnitPlans[pk].plans[cData.unitPlanIdx]) {
+                                    unitTask = allUnitPlans[pk].plans[cData.unitPlanIdx].task || '';
+                                }
+                            }
+                        }
+                        let countBadge = '';
+                        if (String(cData.sub).trim() === '技術') {
+                            const cnt = techCountsMap[`${curStr}_${p.id}`] || 0;
+                            const den = (String(cData.cls).startsWith('3') || String(cData.cls).includes('3年')) ? 17.5 : 35;
+                            countBadge = `<span class="text-[9px] font-bold text-blue-600 ml-1 shrink-0">${cnt}/${den}</span>`;
+                        }
+                        const skipBadge = cData.isSelfStudy ? `<span class="text-[8px] bg-yellow-200 text-yellow-800 px-1 rounded ml-1 shrink-0">スキップ</span>` : '';
+                        contentHtml = `
+                            <div class="flex items-center justify-between w-full gap-1">
+                                <span class="text-[11px] font-bold truncate">${cData.cls || ''} ${cData.sub || ''}</span>
+                                <div class="flex items-center shrink-0">${countBadge}${skipBadge}</div>
+                            </div>
+                            ${unitTask ? `<div class="text-[9px] opacity-85 truncate leading-tight">単元: ${unitTask}</div>` : ''}
+                            ${cData.memo ? `<div class="text-[9px] opacity-75 truncate leading-tight">${cData.memo}</div>` : ''}
+                        `;
+                    }
+                    wpHtml += `
+                        <div onclick="window.openWeeklyPlanModal('${curStr}', '${p.id}', '${p.name}')" class="flex-1 min-h-0 flex rounded border overflow-hidden cursor-pointer transition ${cardColor}">
+
+                            <div class="w-10 sm:w-12 bg-black/5 border-r border-black/10 px-1 py-0.5 flex flex-col justify-center items-center shrink-0 leading-tight">
+                                <span class="text-[10px] font-bold">${p.name}</span>
+                                <span class="text-[8px] opacity-70">${p.s || ''}</span>
+                            </div>
+                            <div class="flex-1 px-1.5 py-0.5 min-w-0 flex flex-col justify-center">${contentHtml}</div>
+                        </div>`;
+                }
+            });
+            document.getElementById('day-weekly-plan-list').innerHTML = wpHtml;
+
+
+            // 6. 本日のタスク描画
+            const reminders = data.reminders || [];
+            let taskHtml = '';
+            if (reminders.length === 0) {
+                taskHtml = '<div class="text-center py-3 text-[11px] text-gray-400">タスクはありません</div>';
+            } else {
+                reminders.forEach(t => {
+                    const icon = t.completed ? '<i class="fas fa-check-square text-blue-600 text-sm"></i>' : '<i class="far fa-square text-gray-400 text-sm"></i>';
+                    const textStyle = t.completed ? 'line-through text-gray-400' : 'text-gray-800';
+                    taskHtml += `
+                        <div class="flex items-start gap-2 py-1 px-1 rounded hover:bg-gray-50 cursor-pointer transition" onclick="window.openEditMenu('${curStr}', 'task', '${t.id}')">
+                            <div class="mt-0.5 shrink-0" onclick="event.stopPropagation(); window.toggleTaskGlobal('${curStr}', '${t.id}', ${!t.completed})">${icon}</div>
+                            <div class="flex-1 min-w-0">
+                                <div class="text-xs font-medium ${textStyle} break-words">${t.title}</div>
+                                ${t.memo ? `<div class="text-[10px] text-gray-400 truncate">${t.memo}</div>` : ''}
+                            </div>
+                        </div>`;
+                });
+            }
+            document.getElementById('day-task-list').innerHTML = taskHtml;
+
+            // 7. 日別メモ（テキスト＋手書きCanvas）の読み込み
+            window.loadDayMemoForDate(curStr);
+        };
+
+        // --- 日別メモ（テキスト＋手書き）制御 ---
+        window.dayMemoCanvas = null;
+        window.dayMemoCtx = null;
+        window.dayOverlayCanvas = null;
+        window.dayOverlayCtx = null;
+        window.dayDrawModeActive = false;
+        window.dayIsDrawing = false;
+        window.dayCurrentTool = 'pen';
+        window.dayCurrentShape = 'freehand';
+        window.dayCurrentWeight = 3;
+        window.dayCurrentDrawColor = '#000000';
+        window.dayHasCanvasChanged = false;
+        window.dayStrokePath = [];
+        window.dayMemoUndoStack = [];
+        window.dayMemoRedoStack = [];
+        window.dayMemoCurrentDateStr = null;
+        let dayLastX = 0, dayLastY = 0, dayStartX = 0, dayStartY = 0;
+        let dayMemoAutoSaveTimeout = null;
+
+        window.initDayMemoCanvas = () => {
+            window.dayMemoCanvas = document.getElementById('day-memo-canvas');
+            window.dayOverlayCanvas = document.getElementById('day-memo-overlay-canvas');
+            if (!window.dayMemoCanvas || !window.dayOverlayCanvas) return;
+
+            window.dayMemoCtx = window.dayMemoCanvas.getContext('2d', { willReadFrequently: true });
+            window.dayOverlayCtx = window.dayOverlayCanvas.getContext('2d');
+
+            const wrapper = document.getElementById('day-memo-canvas-wrapper');
+            if (wrapper) {
+                new ResizeObserver(entries => {
+                    for (let entry of entries) {
+                        const { width, height } = entry.contentRect;
+                        if (width > 0 && height > 0) {
+                            if (window.dayMemoCanvas.width === width && window.dayMemoCanvas.height === height) continue;
+                            const temp = document.createElement('canvas');
+                            temp.width = window.dayMemoCanvas.width || width;
+                            temp.height = window.dayMemoCanvas.height || height;
+                            temp.getContext('2d').drawImage(window.dayMemoCanvas, 0, 0);
+                            window.dayMemoCanvas.width = width;
+                            window.dayMemoCanvas.height = height;
+                            window.dayOverlayCanvas.width = width;
+                            window.dayOverlayCanvas.height = height;
+                            window.dayMemoCtx.drawImage(temp, 0, 0);
+                        }
+                    }
+                }).observe(wrapper);
+            }
+
+            window.dayOverlayCanvas.addEventListener('pointerdown', (e) => {
+                if (!window.dayDrawModeActive) return;
+                window.dayMemoUndoStack.push(window.dayMemoCanvas.toDataURL('image/png'));
+                if (window.dayMemoUndoStack.length > 20) window.dayMemoUndoStack.shift();
+                window.dayMemoRedoStack = [];
+                window.dayIsDrawing = true;
+
+                const rect = window.dayOverlayCanvas.getBoundingClientRect();
+                dayLastX = dayStartX = e.clientX - rect.left;
+                dayLastY = dayStartY = e.clientY - rect.top;
+                window.dayStrokePath = [{ x: dayLastX, y: dayLastY }];
+                window.dayOverlayCtx.clearRect(0, 0, window.dayOverlayCanvas.width, window.dayOverlayCanvas.height);
+            });
+
+            window.dayOverlayCanvas.addEventListener('pointermove', (e) => {
+                if (!window.dayIsDrawing) return;
+                const rect = window.dayOverlayCanvas.getBoundingClientRect();
+                const cx = e.clientX - rect.left;
+                const cy = e.clientY - rect.top;
+                window.dayStrokePath.push({ x: cx, y: cy });
+
+                if (window.dayCurrentTool === 'eraser') {
+                    window.dayMemoCtx.globalCompositeOperation = 'destination-out';
+                    window.dayMemoCtx.lineWidth = window.dayCurrentWeight * 8;
+                    window.dayMemoCtx.lineCap = 'round';
+                    window.dayMemoCtx.beginPath();
+                    window.dayMemoCtx.moveTo(dayLastX, dayLastY);
+                    window.dayMemoCtx.lineTo(cx, cy);
+                    window.dayMemoCtx.stroke();
+                    dayLastX = cx; dayLastY = cy;
+                } else {
+                    window.dayOverlayCtx.clearRect(0, 0, window.dayOverlayCanvas.width, window.dayOverlayCanvas.height);
+                    window.dayOverlayCtx.beginPath();
+                    if (window.dayCurrentShape === 'freehand') {
+                        window.dayOverlayCtx.moveTo(window.dayStrokePath[0].x, window.dayStrokePath[0].y);
+                        for (let i = 1; i < window.dayStrokePath.length; i++) {
+                            window.dayOverlayCtx.lineTo(window.dayStrokePath[i].x, window.dayStrokePath[i].y);
+                        }
+                    } else if (window.dayCurrentShape === 'line') {
+                        window.dayOverlayCtx.moveTo(dayStartX, dayStartY);
+                        window.dayOverlayCtx.lineTo(cx, cy);
+                    } else if (window.dayCurrentShape === 'rect') {
+                        window.dayOverlayCtx.rect(dayStartX, dayStartY, cx - dayStartX, cy - dayStartY);
+                    }
+                    window.dayOverlayCtx.globalCompositeOperation = 'source-over';
+                    window.dayOverlayCtx.lineWidth = window.dayCurrentTool === 'marker' ? window.dayCurrentWeight * 6 : window.dayCurrentWeight * 1.5;
+                    window.dayOverlayCtx.strokeStyle = window.dayCurrentTool === 'marker' ? hexToRgbaForDraw(window.dayCurrentDrawColor, 0.3) : window.dayCurrentDrawColor;
+                    window.dayOverlayCtx.lineCap = window.dayCurrentShape === 'rect' ? 'square' : 'round';
+                    window.dayOverlayCtx.lineJoin = window.dayCurrentShape === 'rect' ? 'miter' : 'round';
+                    window.dayOverlayCtx.stroke();
+                }
+                window.dayHasCanvasChanged = true;
+            });
+
+            window.addEventListener('pointerup', () => {
+                if (!window.dayIsDrawing) return;
+                window.dayIsDrawing = false;
+                if (window.dayCurrentTool !== 'eraser') {
+                    window.dayMemoCtx.globalCompositeOperation = window.dayCurrentTool === 'marker' ? 'multiply' : 'source-over';
+                    window.dayMemoCtx.drawImage(window.dayOverlayCanvas, 0, 0);
+                    window.dayOverlayCtx.clearRect(0, 0, window.dayOverlayCanvas.width, window.dayOverlayCanvas.height);
+                }
+                window.triggerAutoSaveDayMemo();
+            });
+        };
+
+        window.loadDayMemoForDate = (dateStr) => {
+            window.dayMemoCurrentDateStr = dateStr;
+            window.dayMemoUndoStack = [];
+            window.dayMemoRedoStack = [];
+            window.dayHasCanvasChanged = false;
+            const data = allPlanners[dateStr] || {};
+            const contentEl = document.getElementById('day-memo-content');
+            if (contentEl) contentEl.innerHTML = data.dailyMemo || '';
+
+            if (window.dayMemoCanvas && window.dayMemoCtx) {
+                const wrapper = document.getElementById('day-memo-canvas-wrapper');
+                if (wrapper && wrapper.offsetWidth > 0) {
+                    window.dayMemoCanvas.width = wrapper.offsetWidth;
+                    window.dayMemoCanvas.height = wrapper.offsetHeight;
+                    window.dayOverlayCanvas.width = wrapper.offsetWidth;
+                    window.dayOverlayCanvas.height = wrapper.offsetHeight;
+                }
+                window.dayMemoCtx.clearRect(0, 0, window.dayMemoCanvas.width, window.dayMemoCanvas.height);
+                if (data.dailyCanvas) {
+                    const img = new Image();
+                    img.onload = () => window.dayMemoCtx.drawImage(img, 0, 0);
+                    img.src = data.dailyCanvas;
+                }
+            }
+        };
+
+        window.triggerAutoSaveDayMemo = () => {
+            if (dayMemoAutoSaveTimeout) clearTimeout(dayMemoAutoSaveTimeout);
+            dayMemoAutoSaveTimeout = setTimeout(() => window.saveDayMemoLocally(), 700);
+        };
+
+        window.saveDayMemoLocally = () => {
+            const dStr = window.dayMemoCurrentDateStr;
+            if (!dStr || currentView !== 'day') return;
+            if (!allPlanners[dStr]) allPlanners[dStr] = { classes: {}, reminders: [], events: [] };
+            const contentEl = document.getElementById('day-memo-content');
+            if (contentEl) allPlanners[dStr].dailyMemo = contentEl.innerHTML;
+            if (window.dayHasCanvasChanged && window.dayMemoCanvas) {
+                allPlanners[dStr].dailyCanvas = window.dayMemoCanvas.toDataURL('image/png');
+                window.dayHasCanvasChanged = false;
+            }
+            window.setPlannerUpdated(dStr);
+            safeSetItem(LS_KEY, JSON.stringify(allPlanners));
+            window.saveToFirebase();
+        };
+
+        window.toggleDayDrawMode = (btn) => {
+            window.dayDrawModeActive = !window.dayDrawModeActive;
+            const overlay = document.getElementById('day-memo-overlay-canvas');
+            const content = document.getElementById('day-memo-content');
+            const textTools = document.getElementById('day-text-tools');
+            const drawTools = document.getElementById('day-draw-tools');
+            if (window.dayDrawModeActive) {
+                btn.classList.add('bg-blue-100', 'text-blue-700', 'border-blue-400');
+                btn.classList.remove('bg-white', 'text-gray-700', 'border-gray-300');
+                overlay.classList.replace('pointer-events-none', 'pointer-events-auto');
+                content.contentEditable = 'false';
+                textTools.classList.replace('flex', 'hidden');
+                drawTools.classList.replace('hidden', 'flex');
+            } else {
+                btn.classList.remove('bg-blue-100', 'text-blue-700', 'border-blue-400');
+                btn.classList.add('bg-white', 'text-gray-700', 'border-gray-300');
+                overlay.classList.replace('pointer-events-auto', 'pointer-events-none');
+                content.contentEditable = 'true';
+                drawTools.classList.replace('flex', 'hidden');
+                textTools.classList.replace('hidden', 'flex');
+                window.saveDayMemoLocally();
+            }
+        };
+
+        // ==========================================
+        // === グローバル検索機能 ===
+        // ==========================================
+        window.executeGlobalSearch = () => {
+            const input = document.getElementById('global-search-input');
+            const query = (input ? input.value : '').trim();
+            if (!query) {
+                alert('検索するキーワードを入力してください。');
+                return;
+            }
+            const qLower = query.toLowerCase();
+            const results = [];
+            const stripHtml = (html) => {
+                const div = document.createElement('div');
+                div.innerHTML = html || '';
+                return (div.innerText || div.textContent || '').trim();
+            };
+
+            // 1. 予定・タスク・週案簿・日別メモ
+            Object.keys(allPlanners).sort().reverse().forEach(dateStr => {
+                const p = allPlanners[dateStr] || {};
+                (p.events || []).forEach(ev => {
+                    const text = `${ev.title || ''} ${ev.location || ''} ${ev.memo || ''}`;
+                    if (text.toLowerCase().includes(qLower)) {
+                        results.push({ type: '予定', badge: 'bg-red-100 text-red-700', where: `${dateStr}`, title: ev.title || '(無題)', snippet: ev.memo || ev.location || '', action: `window.jumpToSearchResult('day', '${dateStr}')` });
+                    }
+                });
+                (p.reminders || []).forEach(t => {
+                    const text = `${t.title || ''} ${t.memo || ''}`;
+                    if (text.toLowerCase().includes(qLower)) {
+                        results.push({ type: 'タスク', badge: 'bg-blue-100 text-blue-700', where: `${dateStr}`, title: t.title || '(無題)', snippet: t.memo || '', action: `window.jumpToSearchResult('day', '${dateStr}')` });
+                    }
+                });
+                if (p.classes) {
+                    Object.keys(p.classes).forEach(pId => {
+                        const c = p.classes[pId];
+                        if (!c || c.disabled) return;
+                        const text = `${c.cls || ''} ${c.sub || ''} ${c.title || ''} ${c.memo || ''}`;
+                        if (text.toLowerCase().includes(qLower)) {
+                            const label = pId.startsWith('sp_') ? (pId === 'sp_morning' ? '朝' : (pId === 'sp_noon' ? '昼' : '放課後')) : `${pId.replace('p_', '')}限`;
+                            results.push({ type: '週案簿', badge: 'bg-green-100 text-green-700', where: `${dateStr} (${label})`, title: `${c.cls || ''} ${c.sub || c.title || ''}`.trim() || '(メモのみ)', snippet: c.memo || '', action: `window.jumpToSearchResult('day', '${dateStr}')` });
+                        }
+                    });
+                }
+                if (p.dailyMemo) {
+                    const plain = stripHtml(p.dailyMemo);
+                    if (plain.toLowerCase().includes(qLower)) {
+                        results.push({ type: '日別メモ', badge: 'bg-yellow-100 text-yellow-800', where: `${dateStr}`, title: '日カレンダーメモ', snippet: plain.substring(0, 80), action: `window.jumpToSearchResult('day', '${dateStr}')` });
+                    }
+                }
+            });
+
+            // 2. メモ帳
+            (allMemos || []).filter(m => !m.isDeleted && m.categoryId !== 'trash').forEach(m => {
+                const plain = stripHtml(m.content);
+                if (`${m.title || ''} ${plain}`.toLowerCase().includes(qLower)) {
+                    results.push({ type: 'メモ帳', badge: 'bg-purple-100 text-purple-700', where: 'メモ', title: m.title || '無題のメモ', snippet: plain.substring(0, 80), action: `window.jumpToSearchResult('memo', '${m.id}')` });
+                }
+            });
+
+            // 3. 単元計画
+            Object.keys(allUnitPlans || {}).forEach(planKey => {
+                const up = allUnitPlans[planKey];
+                (up.plans || []).forEach(row => {
+                    const text = `${row.task || ''} ${row.activity || ''} ${row.note || ''}`;
+                    if (text.toLowerCase().includes(qLower)) {
+                        results.push({ type: '単元計画', badge: 'bg-teal-100 text-teal-700', where: `${up.grade}年 ${up.subject} 第${row.hour}時`, title: row.task || '(課題未設定)', snippet: row.note || row.activity || '', action: `window.jumpToSearchResult('unit-plan', '${up.grade}')` });
+                    }
+                });
+            });
+
+            document.getElementById('search-query-label').textContent = `「${query}」 (${results.length}件)`;
+            const listEl = document.getElementById('search-result-list');
+            if (results.length === 0) {
+                listEl.innerHTML = '<div class="text-center py-8 text-gray-400 text-xs font-bold">一致するデータが見つかりませんでした。</div>';
+            } else {
+                listEl.innerHTML = results.map(r => `
+                    <div onclick="${r.action}" class="p-2.5 bg-gray-50 hover:bg-blue-50 border border-gray-200 rounded-lg cursor-pointer transition">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${r.badge}">${r.type}</span>
+                            <span class="text-[10px] font-bold text-gray-500">${r.where}</span>
+                        </div>
+                        <div class="text-xs font-bold text-gray-800 truncate">${r.title}</div>
+                        ${r.snippet ? `<div class="text-[10px] text-gray-500 truncate mt-0.5">${r.snippet}</div>` : ''}
+                    </div>
+                `).join('');
+            }
+            const modal = document.getElementById('search-result-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeSearchModal = () => {
+            const modal = document.getElementById('search-result-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        window.jumpToSearchResult = (targetView, targetValue) => {
+            window.closeSearchModal();
+            if (targetView === 'day') {
+                const [y, m, d] = targetValue.split('-').map(Number);
+                calendarDisplayDate = new Date(y, m - 1, d);
+                window.switchView('day');
+            } else if (targetView === 'memo') {
+                window.switchView('memo');
+                setTimeout(() => window.openMemoEdit(targetValue), 100);
+            } else if (targetView === 'unit-plan') {
+                window.switchView('unit-plan');
+                window.setUnitPlanGrade(targetValue);
+            }
+        };
+
+
+        window.setDayDrawTool = (tool, btn) => {
+            window.dayCurrentTool = tool;
+            document.querySelectorAll('.day-draw-tool-btn').forEach(b => {
+                b.classList.remove('bg-white', 'shadow-sm', 'border-gray-200', 'text-gray-700');
+                b.classList.add('bg-transparent', 'text-gray-500', 'border-transparent');
+            });
+            btn.classList.add('bg-white', 'shadow-sm', 'border-gray-200', 'text-gray-700');
+            btn.classList.remove('bg-transparent', 'text-gray-500', 'border-transparent');
+
+            const penCol = document.getElementById('day-draw-color-pen');
+            const markCol = document.getElementById('day-draw-color-marker');
+            if (tool === 'marker') {
+                penCol.classList.replace('flex', 'hidden');
+                markCol.classList.replace('hidden', 'flex');
+                window.dayCurrentDrawColor = '#eab308';
+            } else if (tool === 'pen') {
+                markCol.classList.replace('flex', 'hidden');
+                penCol.classList.replace('hidden', 'flex');
+                window.dayCurrentDrawColor = '#000000';
+            }
+        };
+
+        window.setDayDrawWeight = (w, btn) => {
+            window.dayCurrentWeight = w;
+            document.querySelectorAll('.day-draw-weight-btn').forEach(b => b.classList.remove('bg-gray-300'));
+            btn.classList.add('bg-gray-300');
+        };
+
+        window.setDayDrawColor = (c, btn) => {
+            window.dayCurrentDrawColor = c;
+            document.querySelectorAll('.day-draw-color-btn').forEach(b => b.classList.remove('ring-2', 'ring-offset-1', 'ring-blue-500'));
+            btn.classList.add('ring-2', 'ring-offset-1', 'ring-blue-500');
+        };
+
+        window.setDayDrawShape = (s, btn) => {
+            window.dayCurrentShape = s;
+            document.querySelectorAll('.day-draw-shape-btn').forEach(b => {
+                b.classList.remove('bg-white', 'shadow-sm', 'border-gray-200', 'text-gray-700');
+                b.classList.add('bg-transparent', 'text-gray-500', 'border-transparent');
+            });
+            btn.classList.add('bg-white', 'shadow-sm', 'border-gray-200', 'text-gray-700');
+            btn.classList.remove('bg-transparent', 'text-gray-500', 'border-transparent');
+        };
+
+        window.handleDayMemoUndo = () => {
+            if (!window.dayDrawModeActive) { document.execCommand('undo', false, null); window.triggerAutoSaveDayMemo(); return; }
+            if (window.dayMemoUndoStack.length === 0) return;
+            window.dayMemoRedoStack.push(window.dayMemoCanvas.toDataURL('image/png'));
+            const prev = window.dayMemoUndoStack.pop();
+            const img = new Image();
+            img.onload = () => {
+                window.dayMemoCtx.clearRect(0, 0, window.dayMemoCanvas.width, window.dayMemoCanvas.height);
+                window.dayMemoCtx.drawImage(img, 0, 0);
+                window.dayHasCanvasChanged = true;
+                window.triggerAutoSaveDayMemo();
+            };
+            img.src = prev;
+        };
+
+        window.handleDayMemoRedo = () => {
+            if (!window.dayDrawModeActive) { document.execCommand('redo', false, null); window.triggerAutoSaveDayMemo(); return; }
+            if (window.dayMemoRedoStack.length === 0) return;
+            window.dayMemoUndoStack.push(window.dayMemoCanvas.toDataURL('image/png'));
+            const next = window.dayMemoRedoStack.pop();
+            const img = new Image();
+            img.onload = () => {
+                window.dayMemoCtx.clearRect(0, 0, window.dayMemoCanvas.width, window.dayMemoCanvas.height);
+                window.dayMemoCtx.drawImage(img, 0, 0);
+                window.dayHasCanvasChanged = true;
+                window.triggerAutoSaveDayMemo();
+            };
+            img.src = next;
+        };
+
         const renderAgendaView = () => {
+
             const dateSet = new Set(Object.keys(allPlanners)); const today = new Date(); const todayStr = getFormatDateStr(today);
             for (let i = 0; i <= 30; i++) { const d = new Date(today); d.setDate(today.getDate() + i); dateSet.add(getFormatDateStr(d)); }
             const dates = Array.from(dateSet).sort((a,b)=>a.localeCompare(b)); 
