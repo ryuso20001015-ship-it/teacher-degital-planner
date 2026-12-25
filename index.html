@@ -599,10 +599,10 @@
         <div id="view-day" class="view-container hidden w-full h-full flex flex-col lg:flex-row bg-white shadow-2xl overflow-hidden relative">
             <!-- 左半分：ヘッダー＋タイムライン＋週案簿＋タスク -->
             <div id="day-animation-area" class="w-full lg:w-1/2 h-1/2 lg:h-full flex flex-col border-b lg:border-b-0 lg:border-r border-gray-300 min-h-0">
-                <!-- 上部日付＆ナビゲーションヘッダー（高さ h-11 固定・年月日大きめ表示・2段ボタンで横幅圧縮） -->
-                <div class="h-11 bg-white px-2 border-b border-gray-200 flex items-center justify-between gap-1.5 shrink-0 overflow-hidden flex-nowrap">
-                    <div class="flex items-center gap-1.5 shrink-0">
-                        <div class="flex items-baseline gap-0.5 whitespace-nowrap leading-none">
+                <!-- 上部日付＆ナビゲーションヘッダー（高さ h-11 固定・余白調整・ボタン横スクロール対応） -->
+                <div class="h-11 bg-white px-2 border-b border-gray-200 flex items-center justify-between gap-3 sm:gap-4 shrink-0 overflow-hidden flex-nowrap">
+                    <div class="flex items-center gap-3 sm:gap-4 shrink-0">
+                        <div class="flex items-baseline gap-0.5 whitespace-nowrap leading-none ml-1.5 sm:ml-2">
                             <span id="day-view-year" class="text-base sm:text-lg font-bold text-[#1f2937]">YYYY年</span>
                             <h2 id="day-view-date-title" class="text-base sm:text-lg font-bold text-[#1f2937]">M月D日 (曜)</h2>
                             <span id="day-view-holiday" class="text-[9px] text-red-500 font-bold hidden ml-0.5"></span>
@@ -613,16 +613,14 @@
                                 <span class="today-btn-date text-[9px] sm:text-xs font-bold"></span><span class="today-btn-day text-[7px] font-bold ml-0.5"></span>
                             </div>
                         </button>
-
                     </div>
-                    <!-- 月・日クイック切替バー（年/月・日/曜日を上下2段にして見切れ防止） -->
-                    <div class="flex items-center gap-1 min-w-0 shrink">
-                        <div id="day-view-month-bar" class="flex items-center gap-0.5 bg-gray-50 border border-gray-200 rounded-md px-0.5 py-0.5 font-bold shrink-0"></div>
+                    <!-- 月・日クイック切替バー（右寄せ・横スクロール対応） -->
+                    <div class="flex items-center gap-1 min-w-0 flex-1 overflow-x-auto hide-scrollbar" style="touch-action: pan-x;">
+                        <div id="day-view-month-bar" class="ml-auto flex items-center gap-0.5 bg-gray-50 border border-gray-200 rounded-md px-0.5 py-0.5 font-bold shrink-0"></div>
                         <div id="day-view-date-bar" class="flex items-center gap-0.5 bg-gray-50 border border-gray-200 rounded-md px-0.5 py-0.5 font-bold shrink-0"></div>
                     </div>
+
                 </div>
-
-
 
                 <!-- 終日予定バー（該当がある場合のみ表示） -->
                 <div id="day-view-allday-container" class="hidden border-b border-gray-200 bg-gray-50 px-2 py-0.5 flex items-center gap-2 shrink-0">
@@ -795,9 +793,10 @@
                 <div id="unit-plan-pagination-container" class="ml-2 flex items-center shrink-0"></div>
             </div>
             <div class="flex-1 overflow-auto custom-scrollbar bg-gray-50 relative" style="touch-action: auto;">
-                <div id="unit-plan-container" class="min-w-[450px] sm:min-w-[800px] w-full pb-20 h-full">
+                <div id="unit-plan-container" class="min-w-[950px] sm:min-w-[1200px] w-full pb-20 h-full">
                     </div>
             </div>
+
         </div>
         <div id="view-agenda" class="view-container hidden w-full h-full flex flex-col bg-gray-100 shadow-2xl overflow-hidden relative">
             <div class="h-11 bg-white px-2 sm:px-3 border-b border-gray-300 shrink-0 flex justify-between items-center gap-2 min-w-0 w-full">
@@ -3663,13 +3662,30 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 window.renderWpModalButtons();
                 
                 const cData = getPeriodClass(dateStr, { id: periodId, name: periodName }, dObj);
+                const clsVal = cData ? (cData.cls || "") : "";
+                const subVal = cData ? (cData.sub || "") : "";
+                let memoVal = cData ? (cData.memo || "") : "";
+
+                if (!memoVal && clsVal && subVal) {
+                    const gradeVal = (clsVal.startsWith('1') || clsVal.includes('1年')) ? '1' : ((clsVal.startsWith('2') || clsVal.includes('2年')) ? '2' : ((clsVal.startsWith('3') || clsVal.includes('3年')) ? '3' : null));
+                    if (gradeVal && allUnitPlans[`${gradeVal}_${subVal}`]) {
+                        const pk = `${gradeVal}_${subVal}`;
+                        const resolvedIdx = (cData && cData.unitPlanIdx !== undefined && cData.unitPlanIdx !== null && cData.unitPlanIdx !== "")
+                            ? parseInt(cData.unitPlanIdx)
+                            : window.getUnitPlanIndexForSlot(gradeVal, subVal, clsVal, dateStr, periodId);
+                        if (resolvedIdx !== null && !isNaN(resolvedIdx) && allUnitPlans[pk].plans[resolvedIdx]?.classMemos?.[clsVal]) {
+                            memoVal = allUnitPlans[pk].plans[resolvedIdx].classMemos[clsVal];
+                        }
+                    }
+                }
                 
-                document.getElementById('wp-modal-cls').value = cData ? cData.cls : "";
+                document.getElementById('wp-modal-cls').value = clsVal;
                 const subEl = document.getElementById('wp-modal-sub');
-                subEl.value = cData ? cData.sub : "";
+                subEl.value = subVal;
                 subEl.style.height = 'auto';
                 setTimeout(() => { subEl.style.height = subEl.scrollHeight + 'px'; }, 0);
-                document.getElementById('wp-modal-memo').value = cData ? cData.memo : "";
+                document.getElementById('wp-modal-memo').value = memoVal;
+
                 
                 window.updateWpModalBaseStatus();
                 window.updateWpModalClsSuggest(cData ? cData.cls : "");
@@ -5884,9 +5900,31 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                         }
                     }
                 }
+
+                // 週案簿の授業メモを単元計画の各クラスメモ欄へ同期
+                if (cls && sub) {
+                    const gradeVal = (cls.startsWith('1') || cls.includes('1年')) ? '1' : ((cls.startsWith('2') || cls.includes('2年')) ? '2' : ((cls.startsWith('3') || cls.includes('3年')) ? '3' : null));
+                    if (gradeVal && allUnitPlans[`${gradeVal}_${sub}`]) {
+                        const pk = `${gradeVal}_${sub}`;
+                        const resolvedIdx = (unitPlanIdx !== undefined && unitPlanIdx !== null && unitPlanIdx !== "")
+                            ? parseInt(unitPlanIdx)
+                            : window.getUnitPlanIndexForSlot(gradeVal, sub, cls, targetDateStr, targetPeriodId);
+                        if (resolvedIdx !== null && !isNaN(resolvedIdx) && allUnitPlans[pk].plans[resolvedIdx]) {
+                            if (!allUnitPlans[pk].plans[resolvedIdx].classMemos) {
+                                allUnitPlans[pk].plans[resolvedIdx].classMemos = {};
+                            }
+                            if ((allUnitPlans[pk].plans[resolvedIdx].classMemos[cls] || '') !== memo) {
+                                allUnitPlans[pk].plans[resolvedIdx].classMemos[cls] = memo;
+                                allUnitPlans[pk].updatedAt = Date.now();
+                                safeSetItem('teacher_planner_unit_plans', JSON.stringify(allUnitPlans));
+                            }
+                        }
+                    }
+                }
             }
             
             window.setPlannerUpdated(targetDateStr);
+
             safeSetItem(LS_KEY, JSON.stringify(allPlanners));
             window.saveToFirebase();
             window.renderCurrentView();
@@ -7279,19 +7317,68 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             }
         });
 
-        window.currentUnitPlanPage = 0;
+        window.currentUnitPlanPage = null; // null のときは本日以前の最後の授業の回のページを自動表示
         
         window.changeUnitPlanPage = (page) => {
             window.currentUnitPlanPage = page;
             window.renderUnitPlanView();
         };
 
-        window.currentUnitPlanPage = 0;
-        
-        window.changeUnitPlanPage = (page) => {
-            window.currentUnitPlanPage = page;
-            window.renderUnitPlanView();
+        window.getUnitPlanIndexForSlot = (targetGrade, targetSub, targetCls, targetDateStr, targetPeriodId) => {
+            if (!targetGrade || !targetSub || !targetCls) return null;
+            const today = new Date();
+            const year = today.getMonth() >= 3 ? today.getFullYear() : today.getFullYear() - 1;
+            const startDate = new Date(year, 3, 1);
+            const endDate = new Date(year + 1, 2, 31);
+            const records = [];
+            const clsNorm = String(targetCls).trim();
+            const subNorm = String(targetSub).trim();
+
+            let curDate = new Date(startDate);
+            while (curDate <= endDate) {
+                const dStr = getFormatDateStr(curDate);
+                if (!isHoliday(curDate)) {
+                    const data = allPlanners[dStr] || {};
+                    const ttType = getTtType(dStr);
+                    if (ttType !== 'none' && globalSettings.timetables[ttType]) {
+                        const ttPeriods = globalSettings.timetables[ttType].periods;
+                        const lessonCount = data.lessonCount !== undefined ? data.lessonCount : ttPeriods.length;
+                        ttPeriods.slice(0, lessonCount).forEach(p => {
+                            if (p.id === 'p_allday' || p.isAllDay) return;
+                            const cData = getPeriodClass(dStr, p, curDate);
+                            if (cData && !cData.disabled) {
+                                const isCut = (data.classes && data.classes[p.id] && data.classes[p.id].isCut);
+                                if (!isCut && !cData.isSelfStudy) {
+                                    if (String(cData.cls).trim() === clsNorm && String(cData.sub).trim() === subNorm) {
+                                        const explicitIdx = (cData.unitPlanIdx !== undefined && cData.unitPlanIdx !== null && cData.unitPlanIdx !== "")
+                                            ? parseInt(cData.unitPlanIdx)
+                                            : -1;
+                                        records.push({ date: dStr, periodId: p.id, idx: explicitIdx });
+                                    }
+                                }
+                            }
+                        });
+                    }
+                }
+                curDate.setDate(curDate.getDate() + 1);
+            }
+
+            let currentIdx = 0;
+            records.sort((a, b) => a.date.localeCompare(b.date) || String(a.periodId).localeCompare(String(b.periodId)));
+            for (const rec of records) {
+                if (rec.idx === -1) {
+                    rec.idx = currentIdx;
+                    currentIdx++;
+                } else {
+                    currentIdx = rec.idx + 1;
+                }
+                if (rec.date === targetDateStr && rec.periodId === targetPeriodId) {
+                    return rec.idx;
+                }
+            }
+            return null;
         };
+
 
         window.updateUnitPlanCell = (planKey, rowIdx, field, cellElem) => {
             if (window.isUnitPlanPasting) return;
@@ -7315,10 +7402,64 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                     window.saveUnitPlan(false);
                 }
             }
-            cellElem.setAttribute('contenteditable', 'false');
         };
 
+
+        window.updateUnitPlanClassMemo = (planKey, rowIdx, clsName, linkedDateStr, linkedPeriodId, cellElem) => {
+            if (!document.body.contains(cellElem)) return;
+            if (!allUnitPlans[planKey]) return;
+
+            const plans = allUnitPlans[planKey].plans;
+            if (plans[rowIdx]) {
+                if (!plans[rowIdx].classMemos) plans[rowIdx].classMemos = {};
+                let textVal = cellElem.innerText;
+                if (textVal === undefined || (textVal === '' && cellElem.innerHTML !== '')) {
+                    textVal = cellElem.innerHTML.replace(/<br\s*[\/]?>/gi, '\n').replace(/<[^>]+>/g, '').trim();
+                    if (!textVal) textVal = cellElem.textContent || '';
+                }
+
+                const existingWpMemo = (linkedDateStr && linkedPeriodId && allPlanners[linkedDateStr]?.classes?.[linkedPeriodId]?.memo) || '';
+                const existingClsMemo = plans[rowIdx].classMemos[clsName] || '';
+                const currentDisplayVal = existingWpMemo !== '' ? existingWpMemo : existingClsMemo;
+
+                if (currentDisplayVal !== textVal) {
+                    window.saveStateToHistory();
+                    plans[rowIdx].classMemos[clsName] = textVal;
+                    allUnitPlans[planKey].updatedAt = Date.now();
+
+                    // 週案簿の授業メモにも反映（リンク）
+                    if (linkedDateStr && linkedPeriodId) {
+                        if (!allPlanners[linkedDateStr]) allPlanners[linkedDateStr] = { classes: {}, reminders: [], events: [] };
+                        if (!allPlanners[linkedDateStr].classes) allPlanners[linkedDateStr].classes = {};
+                        const cData = allPlanners[linkedDateStr].classes[linkedPeriodId];
+                        if (cData) {
+                            cData.memo = textVal;
+                        } else {
+                            const dObj = new Date(linkedDateStr);
+                            const baseTt = getBaseTimetableForDate(dObj);
+                            const pNum = parseInt(String(linkedPeriodId).replace(/[^0-9]/g, '')) || 1;
+                            const bData = (baseTt[dObj.getDay()] && baseTt[dObj.getDay()][`${pNum}限`]) ? baseTt[dObj.getDay()][`${pNum}限`] : {};
+                            allPlanners[linkedDateStr].classes[linkedPeriodId] = {
+                                cls: bData.cls || clsName,
+                                sub: bData.sub || allUnitPlans[planKey].subject || '技術',
+                                memo: textVal,
+                                sourceDay: dObj.getDay(),
+                                sourcePeriod: pNum,
+                                disabled: false
+                            };
+                        }
+                        window.setPlannerUpdated(linkedDateStr);
+                        safeSetItem(LS_KEY, JSON.stringify(allPlanners));
+                    }
+
+                    window.saveUnitPlan(false);
+                }
+            }
+        };
+
+
         window.addUnitPlanRow = () => {
+
             const planKey = `${window.currentUnitPlanGrade}_技術`;
             if (!allUnitPlans[planKey]) return;
             
@@ -7392,7 +7533,8 @@ window.handleCellClick = function(viewType, dateStr, hour) {
 
         window.setUnitPlanGrade = (grade) => {
             window.currentUnitPlanGrade = grade;
-            window.currentUnitPlanPage = 0; // 学年変更時は1ページ目に戻す
+            window.currentUnitPlanPage = null; // 学年変更時は最後の授業の回のページを表示
+
             const buttons = document.querySelectorAll('.unit-plan-grade-btn');
             buttons.forEach(btn => {
                 if (btn.dataset.grade === grade) {
@@ -7423,9 +7565,6 @@ window.handleCellClick = function(viewType, dateStr, hour) {
 
             const plans = allUnitPlans[planKey].plans;
             const totalPages = Math.max(1, Math.ceil(plans.length / 10));
-            if (window.currentUnitPlanPage >= totalPages) {
-                window.currentUnitPlanPage = totalPages - 1;
-            }
 
             const classProgress = {};
             const today = new Date();
@@ -7451,14 +7590,11 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                                     const clsStr = String(cData.cls).trim();
                                     const subStr = String(cData.sub).trim();
                                     if ((clsStr.startsWith(grade) || clsStr.includes(`${grade}年`)) && subStr === sub) {
-                                        if (cData.unitPlanIdx !== undefined && cData.unitPlanIdx !== null && cData.unitPlanIdx !== "") {
-                                            const idx = parseInt(cData.unitPlanIdx);
-                                            if (!classProgress[clsStr]) classProgress[clsStr] = [];
-                                            classProgress[clsStr].push({ date: dStr, idx: idx });
-                                        } else {
-                                            if (!classProgress[clsStr]) classProgress[clsStr] = [];
-                                            classProgress[clsStr].push({ date: dStr, idx: -1 });
-                                        }
+                                        const explicitIdx = (cData.unitPlanIdx !== undefined && cData.unitPlanIdx !== null && cData.unitPlanIdx !== "")
+                                            ? parseInt(cData.unitPlanIdx)
+                                            : -1;
+                                        if (!classProgress[clsStr]) classProgress[clsStr] = [];
+                                        classProgress[clsStr].push({ date: dStr, periodId: p.id, memo: cData.memo || '', idx: explicitIdx });
                                     }
                                 }
                             }
@@ -7470,7 +7606,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
 
             Object.keys(classProgress).forEach(cls => {
                 let currentIdx = 0;
-                classProgress[cls].sort((a, b) => a.date.localeCompare(b.date));
+                classProgress[cls].sort((a, b) => a.date.localeCompare(b.date) || String(a.periodId).localeCompare(String(b.periodId)));
                 classProgress[cls].forEach(record => {
                     if (record.idx === -1) {
                          record.idx = currentIdx;
@@ -7483,6 +7619,25 @@ window.handleCellClick = function(viewType, dateStr, hour) {
 
             const todayStrForCompare = getFormatDateStr(new Date());
             const circleNumbers = ["①", "②", "③"];
+
+            // 起動時・学年切替時は、本日以前の最後の授業の回が含まれるページを表示
+            if (window.currentUnitPlanPage === null || window.currentUnitPlanPage === undefined) {
+                let lastLessonIdx = -1;
+                Object.keys(classProgress).forEach(cls => {
+                    classProgress[cls].forEach(record => {
+                        if (record.date <= todayStrForCompare && record.idx >= 0 && record.idx < plans.length) {
+                            if (record.idx > lastLessonIdx) lastLessonIdx = record.idx;
+                        }
+                    });
+                });
+                window.currentUnitPlanPage = lastLessonIdx >= 0 ? Math.floor(lastLessonIdx / 10) : 0;
+            }
+            if (window.currentUnitPlanPage >= totalPages) {
+                window.currentUnitPlanPage = totalPages - 1;
+            }
+            if (window.currentUnitPlanPage < 0) {
+                window.currentUnitPlanPage = 0;
+            }
             
             let allFutureDatesSet = new Set();
             Object.keys(classProgress).forEach(cls => {
@@ -7604,7 +7759,9 @@ window.handleCellClick = function(viewType, dateStr, hour) {
 
                     progressByHour[record.idx].push({
                         cls: cls,
-                        dateStr: `<span class="text-[12px] sm:text-[10px]">${displayDate}</span><br><span class="text-[9px]">(${dayOfWeekStr})</span>${warnMark}${badgeNumStr}`,
+                        periodId: record.periodId,
+                        memo: record.memo || '',
+                        dateStr: `<span class="text-[13px] sm:text-[14px] font-bold leading-tight">${displayDate}</span><br><span class="text-[11px] sm:text-[12px] font-bold leading-tight">(${dayOfWeekStr})</span>${warnMark}${badgeNumStr}`,
                         rawDate: record.date,
                         isFutureOrCurrent: isFutureOrCurrent,
                         isTodayPast: isTodayPast
@@ -7636,12 +7793,11 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 <table id="unit-plan-table" class="w-full border-collapse bg-white table-fixed text-[10px] sm:text-xs relative">
                     <thead class="sticky top-0 z-30 shadow-sm bg-gray-100 outline outline-1 outline-gray-300">
                         <tr>
-                            <th class="bg-gray-100 border-r border-b border-gray-300 p-1 sm:p-2 text-[#4a5f73] font-bold text-[10px] sm:text-xs w-6 sm:w-10 text-center shrink-0">時</th>
-                            <th class="bg-gray-100 border-r border-b border-gray-300 p-1 sm:p-2 text-[#4a5f73] font-bold text-[10px] sm:text-xs w-[240px] sm:w-[39%] text-center">学習課題・内容</th>
-                            <th class="bg-gray-100 border-r border-b border-gray-300 p-1 sm:p-2 text-[#4a5f73] font-bold text-[10px] sm:text-xs w-[240px] sm:w-[39%] text-center">メモ</th>
+                            <th class="bg-gray-100 border-r border-b border-gray-300 p-1 sm:p-2 text-[#4a5f73] font-bold text-[10px] sm:text-xs w-8 sm:w-10 text-center shrink-0">時</th>
+                            <th class="bg-gray-100 border-r border-b border-gray-300 p-1 sm:p-2 text-[#4a5f73] font-bold text-[10px] sm:text-xs w-[180px] sm:w-[22%] text-center">学習内容</th>
             `;
             classCols.forEach(clsName => {
-                html += `<th class="bg-gray-100 border-r border-b border-gray-300 p-0.5 sm:p-1 text-[#4a5f73] font-bold text-[8px] sm:text-[10px] w-8 sm:w-14 text-center">${clsName.split('-')[1]}組</th>`;
+                html += `<th class="bg-gray-100 border-r border-b border-gray-300 p-0.5 sm:p-1 text-[#4a5f73] font-bold text-[9px] sm:text-xs text-center">${clsName.split('-')[1]}組</th>`;
             });
             
             html += `
@@ -7650,6 +7806,30 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                     </thead>
                     <tbody>
             `;
+
+            // 各クラスごとに月が変わる行を事前に判定（ページをまたいでも正確に判定）
+            const monthChangedMap = {};
+            const lastMonthByCls = {};
+            plans.forEach((_, i) => {
+                monthChangedMap[i] = {};
+                const pList = progressByHour[i] || [];
+                const latestByCls = {};
+                pList.forEach(p => {
+                    if (!latestByCls[p.cls] || latestByCls[p.cls].rawDate < p.rawDate) {
+                        latestByCls[p.cls] = p;
+                    }
+                });
+                classCols.forEach(clsName => {
+                    const p = latestByCls[clsName];
+                    if (p && p.rawDate) {
+                        const ym = p.rawDate.slice(0, 7); // "YYYY-MM"
+                        if (lastMonthByCls[clsName] && lastMonthByCls[clsName] !== ym) {
+                            monthChangedMap[i][clsName] = true;
+                        }
+                        lastMonthByCls[clsName] = ym;
+                    }
+                });
+            });
 
             // ページに応じた10行分のみ表示
             const startIdx = window.currentUnitPlanPage * 10;
@@ -7668,41 +7848,53 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 let progressColsHtml = '';
                 classCols.forEach(clsName => {
                     const p = latestProgressByCls[clsName];
+                    const clsMemo = (plan.classMemos && plan.classMemos[clsName]) ? plan.classMemos[clsName] : '';
+                    const linkedDate = p ? p.rawDate : '';
+                    const linkedPeriod = p ? (p.periodId || '') : '';
+                    const wpMemo = (p && p.memo !== undefined) ? p.memo : '';
+                    const displayMemo = (p && wpMemo !== '') ? wpMemo : clsMemo;
+
+                    const isMonthChanged = monthChangedMap[idx] && monthChangedMap[idx][clsName];
+                    const monthBorderClass = isMonthChanged ? 'border-t-[3px] border-t-[#4a5f73]' : '';
+
+                    let dateAreaHtml = '';
                     if (p) {
                         const isPast = !p.isFutureOrCurrent;
                         const cellBgColor = isPast ? 'bg-blue-50' : 'bg-red-50';
                         const textColor = isPast ? 'text-blue-800' : 'text-red-800';
-
-                        progressColsHtml += `
-                            <td class="border border-gray-300 p-0.5 text-center align-middle ${cellBgColor}">
-                                <div class="${textColor} font-bold whitespace-nowrap leading-tight text-[8px] sm:text-[10px]">${p.dateStr}</div>
-                            </td>
-                        `;
+                        dateAreaHtml = `
+                            <div class="w-14 sm:w-16 shrink-0 border-r border-gray-200 flex flex-col justify-center items-center p-1 ${cellBgColor}">
+                                <div class="${textColor} font-bold whitespace-nowrap leading-tight text-center">${p.dateStr}</div>
+                            </div>`;
                     } else {
-                        progressColsHtml += `
-                            <td class="border border-gray-300 p-0.5 text-center align-middle bg-gray-50/50">
-                                <div class="text-[8px] text-gray-300">-</div>
-                            </td>
-                        `;
+                        dateAreaHtml = `
+                            <div class="w-14 sm:w-16 shrink-0 border-r border-gray-200 flex flex-col justify-center items-center p-1 bg-gray-50/50">
+                                <div class="text-xs text-gray-300">-</div>
+                            </div>`;
                     }
+
+                    progressColsHtml += `
+                        <td class="border border-gray-300 ${monthBorderClass} p-0 align-top h-[1px]">
+                            <div class="flex items-stretch w-full h-full min-h-[44px] sm:min-h-[60px]">
+                                ${dateAreaHtml}
+                                <div contenteditable="true"
+                                     class="flex-1 min-w-0 p-1 text-[9px] sm:text-[11px] text-gray-700 outline-none focus:bg-blue-50/40 break-words whitespace-pre-wrap text-left"
+                                     onclick="event.stopPropagation()"
+                                     onblur="window.updateUnitPlanClassMemo('${planKey}', ${idx}, '${clsName}', '${linkedDate}', '${linkedPeriod}', this)">${displayMemo}</div>
+                            </div>
+                        </td>
+                    `;
                 });
 
                 html += `
                     <tr class="hover:bg-blue-50/30 transition-colors group">
                         <td class="border border-gray-300 p-1 sm:p-2 text-center font-bold text-[#4a5f73] text-[10px] sm:text-sm align-middle bg-gray-50 shrink-0 align-top">${plan.hour}</td>
-                        <td class="border border-gray-300 p-0 align-top relative">
-                            <div class="unit-plan-cell w-full h-full min-h-[40px] sm:min-h-[60px] p-1 sm:p-2 text-[10px] sm:text-xs text-gray-800 outline-none break-words whitespace-pre-wrap" 
+                        <td class="border border-gray-300 p-0 align-top relative h-[1px]">
+                            <div contenteditable="true"
+                                 class="w-full h-full min-h-[44px] sm:min-h-[60px] p-1 sm:p-2 text-[10px] sm:text-xs text-gray-800 outline-none focus:bg-blue-50/40 break-words whitespace-pre-wrap text-left"
                                  data-row-idx="${idx}" data-col-idx="0"
-                                 onclick="window.selectUnitPlanCell(this)"
-                                 ondblclick="window.editUnitPlanCell(this)"
+                                 onclick="event.stopPropagation()"
                                  onblur="window.updateUnitPlanCell('${planKey}', ${idx}, 'task', this)">${plan.task || ''}</div>
-                        </td>
-                        <td class="border border-gray-300 p-0 align-top relative">
-                            <div class="unit-plan-cell w-full h-full min-h-[40px] sm:min-h-[60px] p-1 sm:p-2 text-[10px] sm:text-xs text-gray-800 outline-none break-words whitespace-pre-wrap" 
-                                 data-row-idx="${idx}" data-col-idx="2"
-                                 onclick="window.selectUnitPlanCell(this)"
-                                 ondblclick="window.editUnitPlanCell(this)"
-                                 onblur="window.updateUnitPlanCell('${planKey}', ${idx}, 'note', this)">${plan.note || ''}</div>
                         </td>
                         ${progressColsHtml}
                         <td class="border border-gray-300 p-1 text-center align-middle shrink-0 bg-gray-50">
@@ -7717,17 +7909,6 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             html += `
                     </tbody>
                 </table>
-                <div class="mt-8 p-4 bg-blue-50 rounded-lg border border-blue-100 mb-8 mx-2">
-                    <h4 class="font-bold text-[#4a5f73] text-xs mb-2 flex items-center gap-1.5"><i class="fas fa-info-circle text-blue-500"></i> 操作のヒント</h4>
-                    <ul class="text-[10px] text-gray-600 space-y-1.5 list-disc pl-4">
-                        <li>セルを<span class="font-bold">ダブルクリック（またはスマホで2回タップ）</span>すると文字の編集ができます。</li>
-                        <li>セルを一度クリックして選択し、<span class="font-bold border border-gray-300 bg-white px-1 rounded mx-0.5">Delete</span> または <span class="font-bold border border-gray-300 bg-white px-1 rounded mx-0.5">Backspace</span>キーを押すと内容を消去できます。</li>
-                        <li>Excelやスプレッドシートからコピーしたデータを、セルを選択して貼り付け（ペースト）できます。</li>
-                        <li>複数セルを選択する場合は、ドラッグするか、<span class="font-bold border border-gray-300 bg-white px-1 rounded mx-0.5">Shift</span>キーを押しながらクリックします。</li>
-                        <li>過去の授業は<span class="text-blue-800 bg-blue-50 px-1 border border-blue-200">薄青色</span>、本日以降の予定は<span class="text-red-800 bg-red-50 px-1 border border-red-200">薄赤色</span>で表示され、近い順に番号（①,②,③）が振られます。</li>
-                        <li>同じ単元計画が週案簿で複数回（重複して）設定されていると⚠️が表示されます。</li>
-                    </ul>
-                </div>
             `;
 
             container.innerHTML = html;
