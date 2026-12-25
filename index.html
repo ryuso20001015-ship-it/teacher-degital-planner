@@ -14,12 +14,12 @@
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, getDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, runTransaction, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         window.fb = {
-            initializeApp, getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
-            getFirestore, doc, setDoc, getDoc, onSnapshot, collection
+            initializeApp, getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut,
+            getFirestore, doc, runTransaction, onSnapshot
         };
         window.dispatchEvent(new Event('firebase-loaded'));
     </script>
@@ -205,6 +205,8 @@
                 break-after: auto;
             }
         }
+        /* スマホでは下部メニューに重ならない位置に警告を出す */
+        body.mode-mobile #save-warning, body.mode-mobile #save-warning-mini { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
         @page backup-landscape { size: A4 landscape; margin: 10mm; }
         body.printing-backup #backup-print-area { page: backup-landscape; }
     </style>
@@ -244,7 +246,8 @@
                 <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1.5">パスワード</label>
                     <input type="password" id="auth-password" class="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-blue-500 font-bold bg-gray-50 focus:bg-white transition-colors" placeholder="••••••••" onkeydown="window.handleAuthKeyDown(event)">
-                    <p id="auth-password-help" class="text-[10px] text-gray-500 mt-1.5 hidden"><i class="fas fa-info-circle"></i> 未入力の場合は自動生成されます。</p>
+                    <p id="auth-password-help" class="text-[10px] text-gray-500 mt-1.5 hidden"><i class="fas fa-info-circle"></i> <span id="auth-password-help-text">未入力の場合は自動生成されます。</span></p>
+                    <button type="button" id="auth-reset-btn" onclick="window.sendPasswordReset()" class="mt-2 text-xs text-blue-600 font-bold hover:underline disabled:opacity-50">パスワードを忘れた場合</button>
                 </div>
             </div>
 
@@ -258,8 +261,26 @@
             <button type="button" class="w-full bg-gray-50 text-gray-700 font-bold py-3 rounded-lg hover:bg-gray-100 border border-gray-300 transition shadow-sm text-sm" onclick="window.guestLogin()">
                 <i class="fas fa-user-secret mr-1.5"></i> ゲストとして利用（お試し）
             </button>
+            <p class="text-[10px] text-gray-500 mt-2 text-center">ゲストのデータは、ログアウトすると元に戻せません。</p>
         </div>
     </div>
+
+    <!-- 保存失敗の警告（updateSaveWarning が表示を切り替える） -->
+    <div id="save-warning" role="alert" onclick="event.stopPropagation()" class="hidden print:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-[190] w-[94%] max-w-md bg-white border-2 border-red-500 rounded-lg shadow-2xl p-3">
+        <div class="flex items-start gap-2">
+            <i class="fas fa-exclamation-triangle text-red-500 mt-0.5"></i>
+            <div class="flex-1 min-w-0">
+                <p id="save-warning-title" class="text-sm font-bold text-gray-800"></p>
+                <p id="save-warning-text" class="text-xs text-gray-600 mt-1 leading-relaxed"></p>
+                <div class="flex flex-wrap gap-2 mt-2">
+                    <button type="button" onclick="window.exportData()" class="px-3 py-1.5 bg-purple-600 text-white rounded text-xs font-bold hover:bg-purple-700 transition">バックアップを保存</button>
+                    <button type="button" id="save-warning-retry" onclick="window.retrySave()" class="px-3 py-1.5 bg-white border border-gray-300 text-gray-700 rounded text-xs font-bold hover:bg-gray-100 transition">再試行</button>
+                    <button type="button" onclick="window.toggleSaveWarning(true)" class="px-3 py-1.5 text-gray-500 text-xs font-bold hover:text-gray-800 transition">小さくする</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <button type="button" id="save-warning-mini" onclick="event.stopPropagation(); window.toggleSaveWarning(false)" class="hidden print:hidden fixed bottom-3 left-3 z-[190] px-3 py-1.5 bg-red-500 text-white rounded-full shadow-lg text-xs font-bold hover:bg-red-600 transition"><i class="fas fa-exclamation-triangle mr-1"></i>保存の警告</button>
 
     <header class="h-14 bg-[#1a1a2e] text-white flex justify-between items-center px-2 sm:px-4 shadow-md z-50 relative shrink-0 gap-2 border-b border-gray-800">
         <div class="flex items-center gap-2 sm:gap-4 overflow-x-auto custom-scrollbar flex-1 min-w-0 pb-1 sm:pb-0 hide-scrollbar">
@@ -1214,13 +1235,190 @@
             try { return localStorage.getItem(key) || memoryStorage[key] || null; } catch(e) { return memoryStorage[key] || null; }
         };
         const safeSetItem = (key, value) => {
-            try { localStorage.setItem(key, value); } catch(e) {}
             memoryStorage[key] = String(value);
+            try {
+                localStorage.setItem(key, value);
+                if (saveState.localFailedKeys.delete(key)) window.updateSaveWarning();
+            } catch(e) {
+                console.error('Local save failed:', key, e);
+                if (key.startsWith('teacher_planner_')) {
+                    saveState.localFailedKeys.add(key);
+                    window.updateSaveWarning();
+                }
+            }
         };
         const safeRemoveItem = (key) => {
             try { localStorage.removeItem(key); } catch(e) {}
             delete memoryStorage[key];
         };
+
+        // ------------------------------------------
+        // 保存状態の管理と警告表示
+        // ------------------------------------------
+        const CLOUD_UNSAVED_KEY = 'cloud_unsaved'; // クラウド未送信の変更がある印（再読み込み後も残す）
+        const CLOUD_LIMIT_BYTES = 1048576;         // Firestoreの1ドキュメントの上限（1MiB）
+        const CLOUD_WARN_BYTES = 850000;           // 上限に近いと知らせる目安
+        const CLOUD_SLOW_MS = 15000;               // 応答がないと判断するまでの時間
+        const CLOUD_TIMEOUT_MS = 60000;            // 1回の保存を打ち切るまでの時間
+        const CLOUD_RETRY_MS = 30000;              // 接続できないときに再試行する間隔
+
+        // 更新時刻を発行する。端末の時計が遅れていても、受信済みのどの変更よりも必ず新しくなる
+        let latestStamp = 0;
+        const nowStamp = () => (latestStamp = Math.max(Date.now(), latestStamp + 1));
+        const observeStamps = (pack) => {
+            [
+                ...Object.values(pack.planners || {}), ...Object.values(pack.unitPlans || {}),
+                ...(pack.memos || []), ...(pack.folders || []), pack.settings
+            ].forEach(item => { if (item && item.updatedAt > latestStamp) latestStamp = item.updatedAt; });
+        };
+
+        const saveState = {
+            running: null,              // 実行中のクラウド保存（保存ごとに別のオブジェクト）
+            queued: false,              // 実行中に次の変更があったか
+            retryTimer: null,
+            cloudError: null,           // 'size' | 'denied' | 'quota' | 'slow' | 'other'
+            receiveError: false,        // 他の端末の変更を受け取れない
+            nearLimit: false,
+            localFailedKeys: new Set(),
+            minimized: false
+        };
+
+        const hasUnsavedCloudData = () => safeGetItem(CLOUD_UNSAVED_KEY) === '1';
+
+        const getSaveWarning = () => {
+            const localFailed = saveState.localFailedKeys.size > 0;
+            const reasons = {
+                size: 'データ量がクラウドの上限（約1MB）を超えています。手書きの多いメモや日別メモを減らしてください。メモはごみ箱からも完全に削除すると減ります。',
+                denied: 'クラウドへの保存が許可されませんでした。ログインの期限切れなどが考えられます。',
+                quota: 'クラウドの利用上限に達しています。時間をおいて再試行してください。',
+                slow: 'クラウドに接続できません。このページを開いたままにすると、接続が戻りしだい自動で送信します。',
+                other: 'クラウドへの保存でエラーが発生しました。'
+            };
+            if (saveState.cloudError) {
+                return {
+                    title: localFailed ? 'クラウドにも端末にも保存できていません' : 'クラウドに保存できていません',
+                    text: reasons[saveState.cloudError] + (localFailed
+                        ? 'ページを閉じると最近の変更が失われます。今すぐバックアップを保存してください。'
+                        : '変更はこの端末に残っていますが、ログアウトすると失われます。'),
+                    retry: true
+                };
+            }
+            if (localFailed) {
+                return { title: 'この端末に保存できていません', text: '端末の保存容量が足りないか、ブラウザの設定で保存が禁止されています。念のためバックアップを保存してください。', retry: true };
+            }
+            if (saveState.receiveError) {
+                return { title: '他の端末の変更を受信できません', text: 'このまま編集すると、他の端末の変更を上書きするおそれがあります。ページを再読み込みしてください。', retry: false };
+            }
+            if (saveState.nearLimit) {
+                return { title: 'クラウドの保存容量が残りわずかです', text: '保存はできていますが、上限（約1MB）に近づいています。バックアップを保存し、手書きの多いメモを減らしてください。', retry: false };
+            }
+            return null;
+        };
+
+        window.updateSaveWarning = () => {
+            const box = document.getElementById('save-warning');
+            const mini = document.getElementById('save-warning-mini');
+            const warning = getSaveWarning();
+            if (!warning) saveState.minimized = false;
+            box.classList.toggle('hidden', !warning || saveState.minimized);
+            mini.classList.toggle('hidden', !warning || !saveState.minimized);
+            if (!warning) return;
+            // 小さくした後に別の問題が起きたら、もう一度開いて知らせる
+            const titleEl = document.getElementById('save-warning-title');
+            if (saveState.minimized && titleEl.textContent !== warning.title) {
+                saveState.minimized = false;
+                box.classList.remove('hidden');
+                mini.classList.add('hidden');
+            }
+            titleEl.textContent = warning.title;
+            document.getElementById('save-warning-text').textContent = warning.text;
+            document.getElementById('save-warning-retry').classList.toggle('hidden', !warning.retry);
+        };
+
+        window.toggleSaveWarning = (minimized) => {
+            saveState.minimized = minimized;
+            window.updateSaveWarning();
+        };
+
+        window.retrySave = () => {
+            safeSetItem(LS_KEY, JSON.stringify(allPlanners));
+            safeSetItem('teacher_planner_settings', JSON.stringify(globalSettings));
+            safeSetItem('teacher_planner_memos', JSON.stringify(allMemos));
+            safeSetItem('teacher_planner_folders', JSON.stringify(allFolders));
+            safeSetItem('teacher_planner_unit_plans', JSON.stringify(allUnitPlans));
+            window.saveToFirebase();
+        };
+
+        // アカウントの切り替え時に、前の保存結果を引き継がないようにする
+        const resetSaveState = () => {
+            clearTimeout(saveState.retryTimer);
+            saveState.running = null; // 実行中の保存は、書き込む前に中止される
+            saveState.queued = false;
+            latestStamp = 0;
+            saveState.cloudError = null;
+            saveState.receiveError = false;
+            saveState.nearLimit = false;
+            saveState.localFailedKeys.clear();
+            safeRemoveItem(CLOUD_UNSAVED_KEY);
+            window.updateSaveWarning();
+        };
+
+        // クラウドにも端末にも残っていない変更があるときだけ、ページを閉じる前に確認する
+        window.addEventListener('beforeunload', (e) => {
+            if (saveState.localFailedKeys.size > 0 && hasUnsavedCloudData()) {
+                e.preventDefault();
+                e.returnValue = '';
+            }
+        });
+
+        // ------------------------------------------
+        // 画面に出す値の無害化（XSS対策）
+        // innerHTML に値を差し込むときは、必ず次のどれかを通すこと
+        // ------------------------------------------
+        // 文字として表示する値、属性の値
+        const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
+
+        // onclick="...('ここ')" のように、命令の文字列の中へ入れる値
+        const jsArg = (value) => String(value ?? '').replace(/[^\w\-:. ]/g, ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'));
+
+        // 書式付きのメモ。安全なタグ・属性・書式だけを残す
+        const SAFE_TAGS = new Set('A B BIG BLOCKQUOTE BR CODE DEL DIV EM FONT H1 H2 H3 H4 H5 H6 HR I IMG INS LI MARK OL P PRE S SMALL SPAN STRIKE STRONG SUB SUP TABLE TBODY TD TFOOT TH THEAD TR U UL'.split(' '));
+        const DROP_TAGS = new Set('SCRIPT STYLE IFRAME FRAME FRAMESET OBJECT EMBED TEMPLATE NOSCRIPT SVG MATH LINK META BASE TITLE TEXTAREA SELECT INPUT AUDIO VIDEO XMP PLAINTEXT NOEMBED NOFRAMES'.split(' '));
+        const SAFE_ATTRS = new Set(['align', 'alt', 'color', 'colspan', 'face', 'height', 'href', 'rowspan', 'size', 'src', 'start', 'type', 'width']);
+        const SAFE_STYLES = /^(color|background-color|font-.+|text-.+|line-height|letter-spacing|white-space.*|word-break|overflow-wrap|vertical-align|list-style-type|width|height|max-width|margin-.+|padding-.+|border-.+)$/;
+        const SAFE_URLS = { href: /^(https?:|mailto:|tel:)/i, src: /^(https?:|data:image\/)/i };
+
+        const parseInertHtml = (html) => new DOMParser().parseFromString(String(html ?? ''), 'text/html').body;
+
+        const sanitizeHtml = (html) => {
+            if (!html) return '';
+            const body = parseInertHtml(html);
+            const clean = (parent) => {
+                [...parent.childNodes].forEach(node => {
+                    if (node.nodeType === Node.TEXT_NODE) return;
+                    const tag = node.nodeType === Node.ELEMENT_NODE ? node.tagName.toUpperCase() : '';
+                    if (!tag || DROP_TAGS.has(tag)) { node.remove(); return; }
+                    clean(node);
+                    if (!SAFE_TAGS.has(tag)) { node.replaceWith(...node.childNodes); return; } // タグだけ外して中身は残す
+                    const styles = [...(node.style || [])]
+                        .filter(name => SAFE_STYLES.test(name) && !/url\(|image/i.test(node.style.getPropertyValue(name)))
+                        .map(name => `${name}: ${node.style.getPropertyValue(name)}`);
+                    [...node.attributes].forEach(({ name, value }) => {
+                        const urlRule = SAFE_URLS[name];
+                        if (!SAFE_ATTRS.has(name) || (urlRule && !urlRule.test(value.trim()))) node.removeAttribute(name);
+                    });
+                    if (styles.length > 0) node.setAttribute('style', styles.join('; '));
+                    if (tag === 'A') node.setAttribute('rel', 'noopener noreferrer');
+                });
+            };
+            clean(body);
+            return body.innerHTML;
+        };
+
+        const htmlToText = (html) => html ? parseInertHtml(html).textContent : '';
+
+        // 手書きデータは、このアプリが作る画像データだけを読み込む
+        const isImageData = (value) => typeof value === 'string' && value.startsWith('data:image/');
 
         const LS_KEY = 'teacher_planner_all_data';
         const DAYS_STR = ['日', '月', '火', '水', '木', '金', '土'];
@@ -1305,6 +1503,31 @@
         const getFormatDateStr = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
         window.getFormatDateStr = getFormatDateStr;
 
+        // 月を移動する。移動先にない日（31日など）は、その月の末日にする
+        const shiftMonth = (date, offset) => {
+            const lastDay = new Date(date.getFullYear(), date.getMonth() + offset + 1, 0).getDate();
+            return new Date(date.getFullYear(), date.getMonth() + offset, Math.min(date.getDate(), lastDay));
+        };
+
+        // 予定の終了日。開始日より前になっている古いデータは、開始日に表示する
+        const getEventEndDate = (ev, startDate) => {
+            const endDate = ev.end ? ev.end.split('T')[0] : startDate;
+            return endDate < startDate ? startDate : endDate;
+        };
+
+        // タスクを表示する日。期限を優先し、期限がなければ登録した日にする
+        const getTaskDate = (task, dateKey) => String(task.dueDate || dateKey).split('T')[0];
+        const getTasksByDate = () => {
+            const map = {};
+            for (const dateKey in allPlanners) {
+                (allPlanners[dateKey].reminders || []).forEach(t => {
+                    const date = getTaskDate(t, dateKey);
+                    (map[date] = map[date] || []).push({ ...t, originalDateKey: dateKey });
+                });
+            }
+            return map;
+        };
+
         window.updateCategoryLabels = () => {
             const cats = globalSettings.categories || DEFAULT_CATEGORIES;
             
@@ -1323,11 +1546,11 @@
                 if(sel) {
                     const currentVal = sel.value;
                     sel.innerHTML = `
-                        <option value="work">${cats.work}</option>
-                        <option value="jugyo">${cats.jugyo}</option>
-                        <option value="club">${cats.club}</option>
-                        <option value="student_council">${cats.student_council}</option>
-                        <option value="private">${cats.private}</option>
+                        <option value="work">${escapeHtml(cats.work)}</option>
+                        <option value="jugyo">${escapeHtml(cats.jugyo)}</option>
+                        <option value="club">${escapeHtml(cats.club)}</option>
+                        <option value="student_council">${escapeHtml(cats.student_council)}</option>
+                        <option value="private">${escapeHtml(cats.private)}</option>
                     `;
                     sel.value = currentVal;
                 }
@@ -1338,11 +1561,11 @@
             if(spCat) {
                 const currentVal = spCat.value;
                 spCat.innerHTML = `
-                    <option value="work">${cats.work}</option>
-                    <option value="jugyo">${cats.jugyo}</option>
-                    <option value="club">${cats.club}</option>
-                    <option value="student_council">${cats.student_council}</option>
-                    <option value="private">${cats.private}</option>
+                    <option value="work">${escapeHtml(cats.work)}</option>
+                    <option value="jugyo">${escapeHtml(cats.jugyo)}</option>
+                    <option value="club">${escapeHtml(cats.club)}</option>
+                    <option value="student_council">${escapeHtml(cats.student_council)}</option>
+                    <option value="private">${escapeHtml(cats.private)}</option>
                 `;
                 spCat.value = currentVal || 'work';
             }
@@ -1352,12 +1575,13 @@
             if (!allPlanners[dateStr]) {
                 allPlanners[dateStr] = { classes: {}, reminders: [], events: [] };
             }
-            allPlanners[dateStr].updatedAt = Date.now();
+            allPlanners[dateStr].updatedAt = nowStamp();
         };
 
         window.clearLocalData = () => {
             if (autoSaveTimeout) clearTimeout(autoSaveTimeout);
-            
+            window.discardDayMemo();
+
             allPlanners = {};
             const patts = [ { id: 'p_1', name: 'パターン1', startDate: '', endDate: '', data: {1:{},2:{},3:{},4:{},5:{}} } ];
             globalSettings = { timetables: DEFAULT_TIMETABLES, categories: DEFAULT_CATEGORIES, displayMode: 'auto', baseTimetablePatterns: patts };
@@ -1370,8 +1594,8 @@
             safeRemoveItem('teacher_planner_memos');
             safeRemoveItem('teacher_planner_folders');
             safeRemoveItem('teacher_planner_unit_plans');
-            
-            lastCloudUpdateTime = 0;
+            resetSaveState();
+
             undoStack = [];
             redoStack = [];
             window.updateUndoRedoButtons();
@@ -1392,7 +1616,6 @@
         // ==========================================
         let db, auth;
         let unsubscribeSnapshot = null;
-        let lastCloudUpdateTime = 0; 
         let currentUid = safeGetItem('last_logged_in_uid');
 
         window.isAuthInitialized = false;
@@ -1431,6 +1654,8 @@
                 document.getElementById('auth-tab-register').classList.add('border-transparent', 'text-gray-500');
                 document.getElementById('auth-submit-btn').textContent = 'ログイン';
                 document.getElementById('auth-password-help').classList.add('hidden');
+                document.getElementById('auth-reset-btn').classList.remove('hidden');
+                setAuthPassword('');
             } else {
                 document.getElementById('auth-tab-register').classList.add('border-blue-500', 'text-blue-600');
                 document.getElementById('auth-tab-register').classList.remove('border-transparent', 'text-gray-500');
@@ -1438,7 +1663,80 @@
                 document.getElementById('auth-tab-login').classList.add('border-transparent', 'text-gray-500');
                 document.getElementById('auth-submit-btn').textContent = 'アカウント作成';
                 document.getElementById('auth-password-help').classList.remove('hidden');
+                document.getElementById('auth-reset-btn').classList.add('hidden');
+                setAuthPassword('');
             }
+        };
+
+        const PASSWORD_HELP = '未入力の場合は自動生成されます。';
+        // 自動生成したパスワードだけは、控えられるように文字を見せる
+        const setAuthPassword = (value, visible = false, help = PASSWORD_HELP) => {
+            const input = document.getElementById('auth-password');
+            input.value = value;
+            input.type = visible ? 'text' : 'password';
+            document.getElementById('auth-password-help-text').textContent = help;
+        };
+
+        // 推測できない乱数で16文字のパスワードを作る（見間違えやすい 0 O 1 l I は使わない）
+        const generatePassword = () => {
+            const sets = ['abcdefghijkmnpqrstuvwxyz', 'ABCDEFGHJKLMNPQRSTUVWXYZ', '23456789', '!#$%&*+-=?@'];
+            const randomInt = (max) => {
+                const limit = Math.floor(0x100000000 / max) * max; // 端数を捨てて偏りをなくす
+                const buf = new Uint32Array(1);
+                do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+                return buf[0] % max;
+            };
+            const all = sets.join('');
+            while (true) {
+                const password = Array.from({ length: 16 }, () => all[randomInt(all.length)]).join('');
+                if (sets.every(set => [...password].some(ch => set.includes(ch)))) return password;
+            }
+        };
+
+        const getAuthErrorMessage = (e) => {
+            const messages = {
+                'auth/invalid-credential': 'メールアドレスまたはパスワードが違います。',
+                'auth/wrong-password': 'メールアドレスまたはパスワードが違います。',
+                'auth/user-not-found': 'メールアドレスまたはパスワードが違います。',
+                'auth/invalid-email': 'メールアドレスの形式が正しくありません。',
+                'auth/missing-email': 'メールアドレスを入力してください。',
+                'auth/email-already-in-use': 'このメールアドレスはすでに登録されています。「ログイン」からお試しください。',
+                'auth/weak-password': 'パスワードが短すぎるか、簡単すぎます。もっと長いものにしてください。',
+                'auth/password-does-not-meet-requirements': 'パスワードが条件を満たしていません。大文字・小文字・数字・記号を組み合わせてください。',
+                'auth/too-many-requests': '試行回数が多すぎます。しばらく時間をおいてからお試しください。',
+                'auth/network-request-failed': 'ネットワークに接続できません。接続を確認してください。'
+            };
+            return messages[e?.code] || `エラーが発生しました。（${e?.code || e?.message || '不明'}）`;
+        };
+
+        window.sendPasswordReset = async () => {
+            if (!auth) {
+                alert("Firebaseの初期化が完了していません。再読み込みしてください。");
+                return;
+            }
+            const email = document.getElementById('auth-email').value.trim();
+            if (!email) {
+                alert("メールアドレスを入力してから、もう一度押してください。");
+                document.getElementById('auth-email').focus();
+                return;
+            }
+            if (!confirm(`次のアドレスに、パスワード再設定用のメールを送りますか？\n\n${email}`)) return;
+
+            const btn = document.getElementById('auth-reset-btn');
+            btn.disabled = true;
+            try {
+                await window.fb.sendPasswordResetEmail(auth, email);
+            } catch (e) {
+                // 登録の有無を他人に知られないよう、未登録のときも送信時と同じ案内にする
+                if (e?.code !== 'auth/user-not-found') {
+                    console.error(e);
+                    alert(getAuthErrorMessage(e));
+                    return;
+                }
+            } finally {
+                btn.disabled = false;
+            }
+            alert("このアドレスが登録されていれば、再設定用のメールが届きます。\nメールのリンクから新しいパスワードを設定してください。\n\n届かないときは、迷惑メールフォルダも確認してください。");
         };
 
         window.handleAuthKeyDown = (e) => {
@@ -1454,7 +1752,7 @@
             }
             const mode = document.getElementById('auth-mode').value;
             const email = document.getElementById('auth-email').value.trim();
-            let password = document.getElementById('auth-password').value;
+            const password = document.getElementById('auth-password').value;
 
             if (!email) {
                 alert("メールアドレスを入力してください。");
@@ -1464,8 +1762,10 @@
             try {
                 if (mode === 'register') {
                     if (!password) {
-                        password = Math.random().toString(36).slice(-8) + "aA1!";
-                        alert(`パスワードが自動生成されました。\nログインに必要なので必ずメモしてください。\n\nパスワード: ${password}`);
+                        // 控える前に登録が終わらないよう、画面に表示してもう一度押してもらう
+                        setAuthPassword(generatePassword(), true, '自動生成しました。控えてから、もう一度「アカウント作成」を押してください。');
+                        document.getElementById('auth-password').select();
+                        return;
                     }
                     window.clearLocalData();
                     await window.fb.createUserWithEmailAndPassword(auth, email, password);
@@ -1477,9 +1777,10 @@
                     window.clearLocalData();
                     await window.fb.signInWithEmailAndPassword(auth, email, password);
                 }
+                setAuthPassword(''); // 共用の端末で、ログアウト後に残らないようにする
             } catch (e) {
                 console.error(e);
-                alert("認証エラー: " + e.message);
+                alert(getAuthErrorMessage(e));
             }
         };
 
@@ -1493,12 +1794,17 @@
                 await window.fb.signInAnonymously(auth);
             } catch (e) {
                 console.error(e);
-                alert("ゲストログインエラー: " + e.message);
+                alert(getAuthErrorMessage(e));
             }
         };
 
         window.logout = async () => {
-            if (confirm("ログアウトしますか？（※同期されていないデータは失われます）")) {
+            const message = window.currentUser?.isAnonymous
+                ? "⚠️ ゲストで利用中です。\nログアウトすると、入力したデータには二度と戻れません。\n\n残したい場合は「キャンセル」を押し、次の順に操作してください。\n1. バックアップ（JSON）を保存する\n2. ログアウトして、アカウントを新規作成する\n3. 保存したファイルから復元する\n\nデータを破棄してログアウトしますか？"
+                : hasUnsavedCloudData()
+                ? "⚠️ クラウドに保存できていない変更があります。\nログアウトすると、その変更は失われます。\n\n先に「キャンセル」を押し、バックアップを保存することをおすすめします。\n\nそれでもログアウトしますか？"
+                : "ログアウトしますか？（※同期されていないデータは失われます）";
+            if (confirm(message)) {
                 window.clearLocalData();
                 initDataSync();
                 await window.fb.signOut(auth);
@@ -1521,6 +1827,7 @@
             try {
                 const app = window.fb.initializeApp(MY_FIREBASE_CONFIG);
                 auth = window.fb.getAuth(app);
+                auth.languageCode = 'ja'; // 再設定メールを日本語にする
                 db = window.fb.getFirestore(app);
 
                 window.fb.onAuthStateChanged(auth, (user) => {
@@ -1536,10 +1843,8 @@
                         safeSetItem('last_logged_in_uid', user.uid);
                         currentUid = user.uid;
 
+                        beginInitialSync();
                         initDataSync();
-
-                        document.getElementById('auth-modal').classList.add('hidden');
-                        document.getElementById('auth-modal').classList.remove('flex');
                         
                         if (authBtn) {
                             authBtn.onclick = window.logout;
@@ -1637,83 +1942,162 @@
             return isChanged;
         };
 
+        // ログイン直後や起動直後に古い内容を編集しないよう、クラウドのデータが届くまで読み込み画面を出す
+        let initialSyncTimer = null;
+        const beginInitialSync = () => {
+            clearTimeout(initialSyncTimer);
+            if (!navigator.onLine) { finishInitialSync(); return; }
+            document.querySelector('#auth-loading p').textContent = 'データを読み込み中...';
+            document.getElementById('auth-loading').classList.replace('hidden', 'flex');
+            document.getElementById('auth-form-container').classList.replace('flex', 'hidden');
+            document.getElementById('auth-modal').classList.remove('hidden');
+            document.getElementById('auth-modal').classList.add('flex');
+            // 端末にデータがあれば短めに切り上げ、なければ長めに待つ
+            initialSyncTimer = setTimeout(finishInitialSync, safeGetItem(LS_KEY) ? 5000 : 15000);
+        };
+        const finishInitialSync = () => {
+            clearTimeout(initialSyncTimer);
+            initialSyncTimer = null;
+            if (!window.currentUser) return;
+            document.getElementById('auth-modal').classList.add('hidden');
+            document.getElementById('auth-modal').classList.remove('flex');
+        };
+
+        const getLocalPack = () => ({
+            planners: { ...allPlanners },
+            settings: globalSettings,
+            memos: allMemos,
+            folders: allFolders,
+            unitPlans: { ...allUnitPlans }
+        });
+
+        // クラウドの内容を手元のデータへ統合する（項目ごとに新しいほうを残す）
+        const applyCloudData = (data) => {
+            observeStamps(data);
+            const pack = getLocalPack();
+            if (!mergeData(pack, data)) return;
+
+            const changedKeys = (after, before) => Object.keys(after).filter(k => after[k] !== before[k]);
+            updateHistoryWithCloud(pack, changedKeys(pack.planners, allPlanners), changedKeys(pack.unitPlans, allUnitPlans));
+
+            allPlanners = pack.planners;
+            globalSettings = pack.settings;
+            allMemos = pack.memos;
+            allFolders = pack.folders;
+            allUnitPlans = pack.unitPlans;
+            const purged = purgeExpiredTrash();
+            if (!globalSettings.timetables) globalSettings.timetables = DEFAULT_TIMETABLES;
+            if (!globalSettings.categories) globalSettings.categories = DEFAULT_CATEGORIES;
+
+            safeSetItem(LS_KEY, JSON.stringify(allPlanners));
+            safeSetItem('teacher_planner_settings', JSON.stringify(globalSettings));
+            safeSetItem('teacher_planner_memos', JSON.stringify(allMemos));
+            safeSetItem('teacher_planner_folders', JSON.stringify(allFolders));
+            safeSetItem('teacher_planner_unit_plans', JSON.stringify(allUnitPlans));
+
+            window.updateCategoryLabels();
+            window.updateDisplayMode();
+            window.renderCurrentView();
+            if (purged) window.saveToFirebase();
+        };
+
         const startFirebaseSync = (uid) => {
             if (unsubscribeSnapshot) unsubscribeSnapshot();
             const docRef = window.fb.doc(db, 'planners', uid);
-            
+
             unsubscribeSnapshot = window.fb.onSnapshot(docRef, (docSnap) => {
-                if (docSnap.exists()) {
-                    const data = docSnap.data();
-                    const cloudTime = data.updatedAt ? new Date(data.updatedAt).getTime() : 0;
-                    
-                    if (cloudTime <= lastCloudUpdateTime) return; 
-                    lastCloudUpdateTime = cloudTime;
+                if (docSnap.exists()) applyCloudData(docSnap.data());
+                if (docSnap.metadata.fromCache) return; // サーバーの内容が届くまで待つ
 
-                    const localDataPack = {
-                        planners: allPlanners,
-                        settings: globalSettings,
-                        memos: allMemos,
-                        folders: allFolders,
-                        unitPlans: allUnitPlans
-                    };
-
-                    const changed = mergeData(localDataPack, data);
-
-                    if (changed) {
-                        allPlanners = localDataPack.planners;
-                        globalSettings = localDataPack.settings;
-                        allMemos = localDataPack.memos;
-                        allFolders = localDataPack.folders;
-                        allUnitPlans = localDataPack.unitPlans;
-
-                        safeSetItem(LS_KEY, JSON.stringify(allPlanners));
-                        if (!globalSettings.timetables) globalSettings.timetables = DEFAULT_TIMETABLES;
-                        if (!globalSettings.categories) globalSettings.categories = DEFAULT_CATEGORIES;
-                        safeSetItem('teacher_planner_settings', JSON.stringify(globalSettings));
-                        safeSetItem('teacher_planner_memos', JSON.stringify(allMemos));
-                        safeSetItem('teacher_planner_folders', JSON.stringify(allFolders));
-                        safeSetItem('teacher_planner_unit_plans', JSON.stringify(allUnitPlans));
-
-                        window.updateCategoryLabels();
-                        window.updateDisplayMode(); 
-                        window.renderCurrentView(); 
-                        if (currentView === 'memo') window.renderMemoList();
-                        if (currentView === 'unit-plan') window.renderUnitPlanView();
-                    }
-                } else {
-                    window.saveToFirebase();
+                finishInitialSync();
+                if (saveState.receiveError) {
+                    saveState.receiveError = false;
+                    window.updateSaveWarning();
                 }
+                // 初回の作成、または送信できていない変更の送り直し
+                if (!saveState.running && (!docSnap.exists() || hasUnsavedCloudData())) window.saveToFirebase();
             }, (error) => {
                 console.error("Firestore sync error:", error);
+                if (!window.currentUser || window.currentUser.uid !== uid) return; // ログアウト済み
+                finishInitialSync();
+                saveState.receiveError = true;
+                window.updateSaveWarning();
             });
         };
 
+        // クラウドへ保存する。毎回クラウドの最新を読み、統合した結果を書き込むので、
+        // 手元のデータが古くても他の端末の変更を消さない
         window.saveToFirebase = async () => {
+            safeSetItem(CLOUD_UNSAVED_KEY, '1'); // 送信が成功したら消す
             if (!db || !auth || !window.currentUser) return;
-            const uid = window.currentUser.uid;
-            const docRef = window.fb.doc(db, 'planners', uid);
+            if (saveState.running) { saveState.queued = true; return; }
+
+            const job = {};
+            const isCurrent = () => saveState.running === job;
+            saveState.running = job;
+            saveState.queued = false;
+            clearTimeout(saveState.retryTimer);
+
+            const docRef = window.fb.doc(db, 'planners', window.currentUser.uid);
             const statusEl = document.getElementById('sync-status');
             if (statusEl) statusEl.classList.remove('hidden');
 
-            const now = new Date().toISOString();
-            lastCloudUpdateTime = new Date(now).getTime(); 
+            let payloadBytes = 0;
+            let cloudData = null;
+            let timeoutTimer = null;
+            const slowTimer = setTimeout(() => {
+                if (!isCurrent()) return;
+                saveState.cloudError = 'slow';
+                window.updateSaveWarning();
+            }, CLOUD_SLOW_MS);
 
             try {
-                const payload = {
-                    planners: JSON.parse(JSON.stringify(allPlanners)),
-                    settings: JSON.parse(JSON.stringify(globalSettings)),
-                    memos: JSON.parse(JSON.stringify(allMemos)),
-                    folders: JSON.parse(JSON.stringify(allFolders)),
-                    unitPlans: JSON.parse(JSON.stringify(allUnitPlans)),
-                    updatedAt: now
-                };
-                await window.fb.setDoc(docRef, payload);
+                const transaction = window.fb.runTransaction(db, async (tx) => {
+                    const snap = await tx.get(docRef);
+                    if (!isCurrent()) throw new Error('save cancelled'); // ログアウトや時間切れの後は書き込まない
+                    cloudData = snap.exists() ? snap.data() : null;
+                    const pack = getLocalPack();
+                    if (cloudData) mergeData(pack, cloudData);
+                    const json = JSON.stringify({ ...pack, updatedAt: new Date().toISOString() });
+                    payloadBytes = new TextEncoder().encode(json).length; // 目安の値
+                    tx.set(docRef, JSON.parse(json));
+                });
+                const timeout = new Promise((_, reject) => {
+                    timeoutTimer = setTimeout(() => reject(Object.assign(new Error('save timeout'), { code: 'deadline-exceeded' })), CLOUD_TIMEOUT_MS);
+                });
+                await Promise.race([transaction, timeout]);
+                if (!isCurrent()) return;
+
+                saveState.cloudError = null;
+                saveState.nearLimit = payloadBytes >= CLOUD_WARN_BYTES;
+                if (!saveState.queued) safeRemoveItem(CLOUD_UNSAVED_KEY);
+                window.updateSaveWarning();
+                if (cloudData) applyCloudData(cloudData);
             } catch (e) {
+                if (!isCurrent()) return;
                 console.error("Firebase save failed:", e);
+                const code = String(e?.code || '').replace('firestore/', '');
+                if (['unavailable', 'deadline-exceeded', 'aborted', 'cancelled'].includes(code)) saveState.cloudError = 'slow';
+                else if (code === 'permission-denied' || code === 'unauthenticated') saveState.cloudError = 'denied';
+                else if (payloadBytes >= CLOUD_LIMIT_BYTES * 0.95) saveState.cloudError = 'size';
+                else if (code === 'resource-exhausted') saveState.cloudError = 'quota';
+                else saveState.cloudError = 'other';
+                window.updateSaveWarning();
             } finally {
-                setTimeout(() => { if (statusEl) statusEl.classList.add('hidden'); }, 1000);
+                clearTimeout(slowTimer);
+                clearTimeout(timeoutTimer);
+                setTimeout(() => { if (statusEl && !saveState.running) statusEl.classList.add('hidden'); }, 1000);
+                if (isCurrent()) {
+                    saveState.running = null;
+                    if (saveState.cloudError === 'slow') saveState.retryTimer = setTimeout(window.saveToFirebase, CLOUD_RETRY_MS);
+                    else if (saveState.queued) window.saveToFirebase();
+                }
             }
         };
+
+        window.addEventListener('online', () => {
+            if (window.currentUser && hasUnsavedCloudData()) window.saveToFirebase();
+        });
 
         if (window.fb) initFirebase();
         else window.addEventListener('firebase-loaded', () => initFirebase());
@@ -2154,6 +2538,34 @@ window.executeCopy = () => {
             redoStack = []; window.updateUndoRedoButtons();
         };
 
+        // 他の端末の変更を受け取ったら履歴側にも反映し、「元に戻す」で消さないようにする
+        const updateHistoryWithCloud = (pack, plannerKeys, unitPlanKeys) => {
+            if (plannerKeys.length === 0 && unitPlanKeys.length === 0) return;
+            const update = (json) => {
+                const state = JSON.parse(json);
+                plannerKeys.forEach(k => { state.planners[k] = pack.planners[k]; });
+                unitPlanKeys.forEach(k => { state.unitPlans[k] = pack.unitPlans[k]; });
+                return JSON.stringify(state);
+            };
+            undoStack = undoStack.map(update);
+            redoStack = redoStack.map(update);
+        };
+
+        // 履歴の状態に戻す。戻した項目は「いま変更したもの」として記録し、同期で取り消されないようにする
+        const restoreHistoryState = (state) => {
+            new Set([...Object.keys(state.planners), ...Object.keys(allPlanners)]).forEach(k => {
+                if (JSON.stringify(state.planners[k]) === JSON.stringify(allPlanners[k])) return;
+                if (!state.planners[k]) state.planners[k] = { classes: {}, reminders: [], events: [] };
+                state.planners[k].updatedAt = nowStamp();
+            });
+            Object.keys(allUnitPlans).forEach(k => {
+                if (!state.unitPlans[k]) state.unitPlans[k] = allUnitPlans[k];
+                else if (JSON.stringify(state.unitPlans[k]) !== JSON.stringify(allUnitPlans[k])) state.unitPlans[k].updatedAt = nowStamp();
+            });
+            allPlanners = state.planners;
+            allUnitPlans = state.unitPlans;
+        };
+
         window.undo = () => {
             if (editingMemoId) {
                 window.handleMemoUndo();
@@ -2161,13 +2573,7 @@ window.executeCopy = () => {
             }
             if (undoStack.length === 0) return;
             redoStack.push(JSON.stringify({ planners: allPlanners, unitPlans: allUnitPlans }));
-            const state = JSON.parse(undoStack.pop());
-            if (state.planners) {
-                allPlanners = state.planners;
-                allUnitPlans = state.unitPlans || allUnitPlans;
-            } else {
-                allPlanners = state; 
-            }
+            restoreHistoryState(JSON.parse(undoStack.pop()));
             safeSetItem(LS_KEY, JSON.stringify(allPlanners));
             safeSetItem('teacher_planner_unit_plans', JSON.stringify(allUnitPlans));
             window.saveToFirebase(); window.updateUndoRedoButtons(); window.renderCurrentView();
@@ -2180,13 +2586,7 @@ window.executeCopy = () => {
             }
             if (redoStack.length === 0) return;
             undoStack.push(JSON.stringify({ planners: allPlanners, unitPlans: allUnitPlans }));
-            const state = JSON.parse(redoStack.pop());
-            if (state.planners) {
-                allPlanners = state.planners;
-                allUnitPlans = state.unitPlans || allUnitPlans;
-            } else {
-                allPlanners = state;
-            }
+            restoreHistoryState(JSON.parse(redoStack.pop()));
             safeSetItem(LS_KEY, JSON.stringify(allPlanners));
             safeSetItem('teacher_planner_unit_plans', JSON.stringify(allUnitPlans));
             window.saveToFirebase(); window.updateUndoRedoButtons(); window.renderCurrentView();
@@ -2208,6 +2608,20 @@ window.executeCopy = () => {
             }
         };
 
+        // ごみ箱に入れて30日を過ぎたメモを完全に削除する。
+        // 一覧から外すだけだと同期で戻ってくるため、中身を消して「削除済み」の印だけを残す
+        const TRASH_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+        const purgeExpiredTrash = () => {
+            let purged = false;
+            allMemos = allMemos.map(m => {
+                if (m.isDeleted || m.categoryId !== 'trash' || !m.deletedAt || Date.now() - m.deletedAt <= TRASH_KEEP_MS) return m;
+                purged = true;
+                // 時刻は最小限だけ進め、他の端末でごみ箱から戻されていた場合はそちらを優先する
+                return { id: m.id, isDeleted: true, updatedAt: (m.updatedAt || 0) + 1 };
+            });
+            return purged;
+        };
+
         const initDataSync = () => {
             const localData = safeGetItem(LS_KEY);
             if (localData) { try { allPlanners = JSON.parse(localData); } catch(e){} }
@@ -2223,29 +2637,21 @@ window.executeCopy = () => {
                 } catch(e){} 
             }
 
+            observeStamps(getLocalPack());
+
             const thirtyDays = 30 * 24 * 60 * 60 * 1000;
             const now = Date.now();
-            let memoChanged = false;
-            allMemos = allMemos.filter(m => {
-                if (m.categoryId === 'trash' && m.deletedAt && (now - m.deletedAt) > thirtyDays) {
-                    memoChanged = true;
-                    return false;
-                }
-                return true;
-            });
+            const memoChanged = purgeExpiredTrash();
             
             allFolders = allFolders.filter(f => {
                 if (f.isDeleted && f.updatedAt && (now - f.updatedAt) > thirtyDays) return false;
-                return true;
-            });
-            allMemos = allMemos.filter(m => {
-                if (m.isDeleted && m.updatedAt && (now - m.updatedAt) > thirtyDays) return false;
                 return true;
             });
 
             if (memoChanged) {
                 safeSetItem('teacher_planner_memos', JSON.stringify(allMemos));
                 safeSetItem('teacher_planner_folders', JSON.stringify(allFolders));
+                safeSetItem(CLOUD_UNSAVED_KEY, '1'); // 同期の開始後にクラウドからも消す
             }
 
             window.updateCategoryLabels();
@@ -2453,10 +2859,10 @@ window.executeCopy = () => {
             
             currentFolders.forEach(folder => {
                 html += `
-                <div class="bg-white border border-blue-200 rounded-lg p-3 shadow-sm hover:shadow-md cursor-pointer transition flex items-center gap-2 group" onclick="window.enterFolder('${folder.id}')">
+                <div class="bg-white border border-blue-200 rounded-lg p-3 shadow-sm hover:shadow-md cursor-pointer transition flex items-center gap-2 group" onclick="window.enterFolder('${jsArg(folder.id)}')">
                     <i class="fas fa-folder text-blue-400 text-2xl group-hover:scale-110 transition"></i>
-                    <h3 class="font-bold text-[#4a5f73] truncate text-sm flex-1">${folder.name}</h3>
-                    <button onclick="event.stopPropagation(); window.deleteFolder('${folder.id}')" class="text-gray-300 hover:text-red-500 transition p-1"><i class="fas fa-times text-xs"></i></button>
+                    <h3 class="font-bold text-[#4a5f73] truncate text-sm flex-1">${escapeHtml(folder.name)}</h3>
+                    <button onclick="event.stopPropagation(); window.deleteFolder('${jsArg(folder.id)}')" class="text-gray-300 hover:text-red-500 transition p-1"><i class="fas fa-times text-xs"></i></button>
                 </div>
                 `;
             });
@@ -2465,24 +2871,22 @@ window.executeCopy = () => {
                 const cat = MEMO_CATEGORIES.find(c => c.id === memo.categoryId) || { icon: 'fas fa-trash-alt', color: 'text-red-500' };
                 const dateStr = formatDateForMemo(memo.updatedAt);
                 
-                const tempDiv = document.createElement('div');
-                tempDiv.innerHTML = memo.content || '';
-                const plainText = tempDiv.innerText || tempDiv.textContent || '';
+                const plainText = htmlToText(memo.content);
                 const preview = plainText.replace(/\n/g, ' ').substring(0, 60) || '本文なし';
                 
                 const favIcon = memo.isFavorite ? '<i class="fas fa-star text-yellow-400"></i>' : '';
 
                 html += `
-                    <div class="bg-white border border-gray-200 rounded-lg p-3 shadow-sm hover:shadow-md cursor-pointer transition flex flex-col h-24 group" onclick="window.openMemoEdit('${memo.id}')">
+                    <div class="bg-white border border-gray-200 rounded-lg p-3 shadow-sm hover:shadow-md cursor-pointer transition flex flex-col h-24 group" onclick="window.openMemoEdit('${jsArg(memo.id)}')">
                         <div class="flex justify-between items-start mb-1.5">
                             <div class="flex items-center gap-1.5 max-w-[85%]">
                                 <i class="${cat.icon} ${cat.color} opacity-70 text-[10px]"></i>
-                                <h3 class="font-bold text-[#4a5f73] truncate text-sm flex-1">${memo.title || '無題のメモ'}</h3>
+                                <h3 class="font-bold text-[#4a5f73] truncate text-sm flex-1">${escapeHtml(memo.title || '無題のメモ')}</h3>
                             </div>
                             <div class="shrink-0 text-[10px]">${favIcon}</div>
                         </div>
                         <div class="text-[9px] sm:text-[10px] text-gray-400 font-bold mb-1.5">${dateStr}</div>
-                        <div class="text-[10px] sm:text-xs text-gray-500 truncate flex-1 leading-relaxed opacity-80 group-hover:opacity-100 transition">${preview}</div>
+                        <div class="text-[10px] sm:text-xs text-gray-500 truncate flex-1 leading-relaxed opacity-80 group-hover:opacity-100 transition">${escapeHtml(preview)}</div>
                     </div>
                 `;
             });
@@ -2504,7 +2908,7 @@ window.executeCopy = () => {
                 name: name,
                 categoryId: currentMemoFilter,
                 parentId: currentMemoFolderId,
-                updatedAt: Date.now() 
+                updatedAt: nowStamp() 
             };
             allFolders.push(newFolder);
             safeSetItem('teacher_planner_folders', JSON.stringify(allFolders));
@@ -2514,7 +2918,7 @@ window.executeCopy = () => {
 
         window.deleteFolder = (folderId) => {
             if(confirm("フォルダを削除しますか？中にあるメモや子フォルダはカテゴリーのルートに移動されます。")) {
-                const now = Date.now();
+                const now = nowStamp();
                 allMemos.forEach(m => { 
                     if(m.folderId === folderId && !m.isDeleted) {
                         m.folderId = null; 
@@ -2551,7 +2955,7 @@ window.executeCopy = () => {
                 const children = foldersInCat.filter(f => f.parentId === parentId);
                 children.forEach(child => {
                     const prefix = '・'.repeat(depth);
-                    html += `<option value="${child.id}">${prefix} ${child.name}</option>`;
+                    html += `<option value="${escapeHtml(child.id)}">${prefix} ${escapeHtml(child.name)}</option>`;
                     buildOptions(child.id, depth + 1);
                 });
             };
@@ -2615,6 +3019,7 @@ window.executeCopy = () => {
             const previousState = window.memoUndoStack.pop();
             const img = new Image();
             img.onload = () => {
+                window.memoCtx.globalCompositeOperation = 'source-over'; // 消しゴムの合成モードが残っていると復元画像が描画されない
                 window.memoCtx.clearRect(0, 0, window.memoCanvas.width, window.memoCanvas.height);
                 window.memoCtx.drawImage(img, 0, 0);
                 window.hasCanvasChanged = true;
@@ -2632,6 +3037,7 @@ window.executeCopy = () => {
             const nextState = window.memoRedoStack.pop();
             const img = new Image();
             img.onload = () => {
+                window.memoCtx.globalCompositeOperation = 'source-over'; // 消しゴムの合成モードが残っていると復元画像が描画されない
                 window.memoCtx.clearRect(0, 0, window.memoCanvas.width, window.memoCanvas.height);
                 window.memoCtx.drawImage(img, 0, 0);
                 window.hasCanvasChanged = true;
@@ -2684,7 +3090,7 @@ window.executeCopy = () => {
                     memo.lastOpenedAt = Date.now(); 
 
                     titleInput.value = memo.title;
-                    contentInput.innerHTML = memo.content || ''; 
+                    contentInput.innerHTML = sanitizeHtml(memo.content); 
                     catSelect.value = memo.categoryId || 'other';
                     
                     window.updateMemoFolderOptions(); 
@@ -2716,16 +3122,17 @@ window.executeCopy = () => {
                 const newMemo = {
                     id: 'memo_' + Date.now() + Math.random().toString(36).substr(2, 9),
                     title: '', content: '', categoryId: defaultCat, folderId: folderSelect.value || null,
-                    isFavorite: false, createdAt: Date.now(), updatedAt: Date.now(), lastOpenedAt: Date.now(),
+                    isFavorite: false, createdAt: Date.now(), updatedAt: nowStamp(), lastOpenedAt: Date.now(),
                     canvasData: null
                 };
                 allMemos.push(newMemo);
                 editingMemoId = newMemo.id;
             }
 
+            loadedMemoForm = readMemoForm();
             modal.classList.remove('hidden'); modal.classList.add('flex');
-            
-            setTimeout(() => { 
+
+            setTimeout(() => {
                 if(!memoId) titleInput.focus(); 
                 
                 window.hasCanvasChanged = false;
@@ -2744,7 +3151,7 @@ window.executeCopy = () => {
                     
                     if (memoId) {
                         const memo = allMemos.find(m => m.id === memoId);
-                        if (memo && memo.canvasData) {
+                        if (memo && isImageData(memo.canvasData)) {
                             const img = new Image();
                             img.onload = () => {
                                 window.memoCtx.drawImage(img, 0, 0);
@@ -2763,8 +3170,24 @@ window.executeCopy = () => {
             if (editingMemoId) window.triggerAutoSaveMemo(); 
         };
 
+        // 編集画面の内容。開いたときから変わったかどうかの判定に使う
+        let loadedMemoForm = '';
+        const readMemoForm = () => JSON.stringify([
+            ...['title', 'category', 'folder', 'date'].map(n => document.getElementById('memo-edit-' + n).value),
+            document.getElementById('memo-edit-content').innerHTML,
+            document.getElementById('memo-edit-fav-btn').classList.contains('text-yellow-400')
+        ]);
+
         window.saveMemoLocally = () => {
             if (!editingMemoId) return;
+            const memoForm = readMemoForm();
+            if (memoForm === loadedMemoForm && !window.hasCanvasChanged) {
+                // 変更がないのに保存すると、他の端末での新しい編集を古い内容で上書きしてしまう
+                safeSetItem('teacher_planner_memos', JSON.stringify(allMemos));
+                window.renderMemoList();
+                return;
+            }
+            loadedMemoForm = memoForm;
             const title = document.getElementById('memo-edit-title').value.trim();
             const content = document.getElementById('memo-edit-content').innerHTML; 
             const categoryId = document.getElementById('memo-edit-category').value;
@@ -2788,7 +3211,7 @@ window.executeCopy = () => {
                 memo.folderId = folderId;
                 memo.isFavorite = isFavorite; 
                 memo.createdAt = createTimeVal; 
-                memo.updatedAt = Date.now(); 
+                memo.updatedAt = nowStamp(); 
 
                 if (window.hasCanvasChanged && window.memoCanvas) {
                     memo.canvasData = window.memoCanvas.toDataURL('image/png');
@@ -2811,7 +3234,7 @@ window.executeCopy = () => {
             if (memo && !memo.title.trim() && !memo.content.trim() && !memo.canvasData && !memo.isDeleted) {
                 const mIdx = allMemos.findIndex(m => m.id === editingMemoId);
                 if (mIdx > -1) {
-                    allMemos[mIdx] = { id: editingMemoId, isDeleted: true, updatedAt: Date.now() };
+                    allMemos[mIdx] = { id: editingMemoId, isDeleted: true, updatedAt: nowStamp() };
                 }
                 safeSetItem('teacher_planner_memos', JSON.stringify(allMemos));
                 window.saveToFirebase();
@@ -2836,7 +3259,7 @@ window.executeCopy = () => {
                 if (confirm("このメモを完全に削除してもよろしいですか？（復元できません）")) {
                     const mIdx = allMemos.findIndex(m => m.id === editingMemoId);
                     if (mIdx > -1) {
-                        allMemos[mIdx] = { id: editingMemoId, isDeleted: true, updatedAt: Date.now() };
+                        allMemos[mIdx] = { id: editingMemoId, isDeleted: true, updatedAt: nowStamp() };
                     }
                     safeSetItem('teacher_planner_memos', JSON.stringify(allMemos));
                     window.saveToFirebase(); window.renderMemoList();
@@ -2852,7 +3275,7 @@ window.executeCopy = () => {
                     memo.categoryId = 'trash';
                     memo.folderId = null; 
                     memo.deletedAt = Date.now();
-                    memo.updatedAt = Date.now(); 
+                    memo.updatedAt = nowStamp(); 
                     memo.isFavorite = false;
                     safeSetItem('teacher_planner_memos', JSON.stringify(allMemos));
                     window.saveToFirebase(); window.renderMemoList();
@@ -3087,6 +3510,7 @@ window.executeCopy = () => {
                     window.memoCtx.closePath();
                     window.overlayCtx.clearRect(0, 0, window.overlayCanvas.width, window.overlayCanvas.height);
                 }
+                window.memoCtx.globalCompositeOperation = 'source-over';
 
                 window.triggerAutoSaveMemo();
             }
@@ -3252,6 +3676,7 @@ window.executeCopy = () => {
         };
 
         window.switchView = (viewName) => {
+            window.flushDayMemo();
             currentView = viewName; window.clearCellSelection();
             
             if (viewName === 'weekly-plan') {
@@ -3264,6 +3689,7 @@ window.executeCopy = () => {
                 
                 if (todayStart.toDateString() === dStart.toDateString()) {
                     if (today.getDay() === 0 || today.getDay() === 6) {
+                        calendarDisplayDate = new Date(todayStart);
                         calendarDisplayDate.setDate(todayStart.getDate() + 7);
                     }
                 }
@@ -3448,7 +3874,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             const dObj = new Date(dStr);
             const holiName = getHolidayName(dObj);
             let dateTitle = `${dObj.getMonth()+1}月${dObj.getDate()}日 (${DAYS_STR[dObj.getDay()]})`;
-            if (holiName) dateTitle += ` <span class="text-xs text-red-500 bg-red-50 px-1.5 py-0.5 rounded ml-2">${holiName}</span>`;
+            if (holiName) dateTitle += ` <span class="text-xs text-red-500 bg-red-50 px-1.5 py-0.5 rounded ml-2">${escapeHtml(holiName)}</span>`;
             document.getElementById('mbs-date-title').innerHTML = dateTitle;
 
             const data = allPlanners[dStr] || {};
@@ -3468,12 +3894,12 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                     if (cData) { 
                         if (window.shouldSkipEvent('class', null)) return;
                         const colorClass = getClassColorClass(cData.cls, cData.sub, cData.isSelfStudy);
-                        let titleHtml = cData.cls || cData.sub ? `${cData.cls} ${cData.sub}` : (cData.memo ? cData.memo : `(${DAYS_STR[cData.sourceDay]}${cData.sourcePeriod})`);
+                        let titleHtml = escapeHtml(cData.cls || cData.sub ? `${cData.cls} ${cData.sub}` : (cData.memo ? cData.memo : `(${DAYS_STR[cData.sourceDay]}${cData.sourcePeriod})`));
                     if (cData.isSelfStudy) titleHtml += ` <span class="text-[9px] bg-yellow-200 text-yellow-800 px-1 rounded ml-1 font-bold">スキップ</span>`;
-                        let memoHtml = (cData.memo && (cData.cls || cData.sub)) ? `<div class="opacity-80 text-[10px] mt-1.5 whitespace-pre-wrap break-words border-t border-gray-200/50 pt-1.5 w-full">${cData.memo}</div>` : '';
-                        schedHtml += `<div class="text-xs px-2.5 py-2 rounded border flex flex-col cursor-pointer transition bg-white shadow-sm hover:shadow-md ${colorClass}" onclick="event.stopPropagation(); window.openWeeklyPlanModal('${dStr}', '${p.id}', '${p.name}')">
+                        let memoHtml = (cData.memo && (cData.cls || cData.sub)) ? `<div class="opacity-80 text-[10px] mt-1.5 whitespace-pre-wrap break-words border-t border-gray-200/50 pt-1.5 w-full">${escapeHtml(cData.memo)}</div>` : '';
+                        schedHtml += `<div class="text-xs px-2.5 py-2 rounded border flex flex-col cursor-pointer transition bg-white shadow-sm hover:shadow-md ${colorClass}" onclick="event.stopPropagation(); window.openWeeklyPlanModal('${jsArg(dStr)}', '${jsArg(p.id)}', '${jsArg(p.name)}')">
                             <div class="flex items-start gap-2 w-full">
-                                <span class="font-bold w-auto min-w-[2.5rem] whitespace-nowrap shrink-0 opacity-80 mt-0.5">${p.name}</span>
+                                <span class="font-bold w-auto min-w-[2.5rem] whitespace-nowrap shrink-0 opacity-80 mt-0.5">${escapeHtml(p.name)}</span>
                                 <span class="break-words font-bold flex-1">${titleHtml}</span>
                             </div>
                             ${memoHtml}
@@ -3488,7 +3914,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 events = events.concat(getSpecialClassesAsEvents(dateKey));
                 events.forEach(ev => {
                     const sDate = ev.start ? ev.start.split('T')[0] : dateKey;
-                    const eDate = ev.end ? ev.end.split('T')[0] : sDate;
+                    const eDate = getEventEndDate(ev, sDate);
                     if (dStr >= sDate && dStr <= eDate) eventsForDay.push({ ...ev, originalDateKey: dateKey });
                 });
             }
@@ -3505,31 +3931,32 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 } else { label = ev.isAllDay ? "終日" : (ev.start ? ev.start.split('T').pop().substring(0, 5) : ""); }
 
                 let badgeClass = isMultiDay ? `bg-transparent border-0 border-b-2 ${getMultiDayColorClass(ev.category)} hover:bg-gray-50` : `${getEventColorClass(ev.category)} border shadow-sm hover:brightness-95`;
-                const memoPreview = ev.memo ? `<div class="text-[10px] opacity-80 mt-1.5 whitespace-pre-wrap break-words border-t border-black/10 pt-1.5 w-full">${ev.memo}</div>` : '';
+                const memoPreview = ev.memo ? `<div class="text-[10px] opacity-80 mt-1.5 whitespace-pre-wrap break-words border-t border-black/10 pt-1.5 w-full">${escapeHtml(ev.memo)}</div>` : '';
 
-                const locHtml = ev.location ? `<span class="text-[10px] opacity-75 shrink-0 ml-auto pl-2 font-normal flex items-center gap-0.5 max-w-[40%] truncate"><i class="fas fa-map-marker-alt text-[9px]"></i>${ev.location}</span>` : '';
+                const locHtml = ev.location ? `<span class="text-[10px] opacity-75 shrink-0 ml-auto pl-2 font-normal flex items-center gap-0.5 max-w-[40%] truncate"><i class="fas fa-map-marker-alt text-[9px]"></i>${escapeHtml(ev.location)}</span>` : '';
 
                 schedHtml += `
-                    <div class="text-xs ${badgeClass} px-2.5 py-2 rounded flex flex-col cursor-pointer transition hover:shadow-md" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey || dStr}', 'schedule', '${ev.id}')">
+                    <div class="text-xs ${badgeClass} px-2.5 py-2 rounded flex flex-col cursor-pointer transition hover:shadow-md" onclick="event.stopPropagation(); window.openEditMenu('${jsArg(ev.originalDateKey || dStr)}', 'schedule', '${jsArg(ev.id)}')">
                         <div class="flex items-start gap-2 w-full">
-                            <span class="font-bold w-auto min-w-[2.5rem] whitespace-nowrap shrink-0 opacity-70 mt-0.5">${label}</span>
-                            <span class="break-words font-bold flex-1 min-w-0">${ev.title}</span>
+                            <span class="font-bold w-auto min-w-[2.5rem] whitespace-nowrap shrink-0 opacity-70 mt-0.5">${escapeHtml(label)}</span>
+                            <span class="break-words font-bold flex-1 min-w-0">${escapeHtml(ev.title)}</span>
                             ${locHtml}
                         </div>
                         ${memoPreview}
                     </div>`;
             });
 
-            if (data.reminders) {
-                data.reminders.forEach(t => { 
+            const dayTasks = getTasksByDate()[dStr];
+            if (dayTasks) {
+                dayTasks.forEach(t => { 
                     if (window.shouldSkipEvent('task', t.category)) return;
                     const icon = t.completed ? '<i class="fas fa-check-circle text-blue-500"></i>' : '<i class="far fa-square text-gray-300"></i>'; 
                     const style = t.completed ? 'text-gray-400 line-through opacity-70' : 'text-[#4a5f73]'; 
-                    const memoHtml = t.memo ? `<div class="text-[10px] opacity-80 mt-1.5 whitespace-pre-wrap break-words border-t border-gray-200 pt-1.5 w-full ml-5">${t.memo}</div>` : '';
-                    taskHtml += `<div class="text-xs flex flex-col px-2.5 py-2 ${style} cursor-pointer bg-white shadow-sm hover:shadow-md hover:bg-gray-50 border border-gray-200 rounded transition font-bold" onclick="event.stopPropagation(); window.openEditMenu('${dStr}', 'task', '${t.id}')">
+                    const memoHtml = t.memo ? `<div class="text-[10px] opacity-80 mt-1.5 whitespace-pre-wrap break-words border-t border-gray-200 pt-1.5 w-full ml-5">${escapeHtml(t.memo)}</div>` : '';
+                    taskHtml += `<div class="text-xs flex flex-col px-2.5 py-2 ${style} cursor-pointer bg-white shadow-sm hover:shadow-md hover:bg-gray-50 border border-gray-200 rounded transition font-bold" onclick="event.stopPropagation(); window.openEditMenu('${jsArg(t.originalDateKey)}', 'task', '${jsArg(t.id)}')">
                         <div class="flex items-start gap-2 w-full">
-                            <div class="shrink-0 cursor-pointer flex items-center justify-center mt-0.5 text-sm" onclick="event.stopPropagation(); window.toggleTaskGlobal('${dStr}', '${t.id}', ${!t.completed})">${icon}</div>
-                            <span class="break-words flex-1 mt-0.5">${t.title}</span>
+                            <div class="shrink-0 cursor-pointer flex items-center justify-center mt-0.5 text-sm" onclick="event.stopPropagation(); window.toggleTaskGlobal('${jsArg(t.originalDateKey)}', '${jsArg(t.id)}', ${!t.completed})">${icon}</div>
+                            <span class="break-words flex-1 mt-0.5">${escapeHtml(t.title)}</span>
                         </div>
                         ${memoHtml}
                     </div>`; 
@@ -3574,7 +4001,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             const dateYMD = getFormatDateStr(new Date(dateStr));
             const startHHMM = defaultTime || "09:00";
             let endHHMM = "10:00";
-            if (defaultTime) { const [h, m] = defaultTime.split(':').map(Number); endHHMM = `${String(h+1).padStart(2, '0')}:${String(m).padStart(2, '0')}`; }
+            if (defaultTime) { const [h, m] = defaultTime.split(':').map(Number); endHHMM = h >= 23 ? '23:59' : `${String(h+1).padStart(2, '0')}:${String(m).padStart(2, '0')}`; }
             
             document.getElementById('add-modal-title').value = ''; document.getElementById('add-modal-location').value = '';
             document.getElementById('add-modal-memo-sched').value = ''; document.getElementById('add-modal-memo-task').value = '';
@@ -3634,7 +4061,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 document.getElementById('wp-modal-sp-title').value = cData.title || "";
                 document.getElementById('wp-modal-memo').value = cData.memo || "";
                 document.getElementById('wp-modal-sp-category').value = cData.category || 'work';
-                document.getElementById('wp-modal-title').innerHTML = `<i class="fas fa-clock mr-1"></i>${periodName}の予定`;
+                document.getElementById('wp-modal-title').innerHTML = `<i class="fas fa-clock mr-1"></i>${escapeHtml(periodName)}の予定`;
             } else {
                 wpModalTarget.isSpecial = false;
                 document.getElementById('wp-modal-class-area').classList.remove('hidden');
@@ -3661,6 +4088,9 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 
                 window.renderWpModalButtons();
                 
+                // 単元計画の選択は、開いた授業の保存済みの値から始める（保存するまで本データは変更しない）
+                wpModalTarget.unitPlanIdx = data.classes?.[periodId]?.unitPlanIdx ?? "";
+
                 const cData = getPeriodClass(dateStr, { id: periodId, name: periodName }, dObj);
                 const clsVal = cData ? (cData.cls || "") : "";
                 const subVal = cData ? (cData.sub || "") : "";
@@ -3827,7 +4257,22 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             safeSetItem(LS_KEY, JSON.stringify(allPlanners)); window.saveToFirebase(); window.closeAddMenu(); window.renderCurrentView();
         };
 
+        // 予定の日時に問題があれば、その内容を返す
+        const getScheduleDateError = () => {
+            const value = id => document.getElementById('add-modal-' + id).value;
+            const isAllDay = document.getElementById('add-modal-allday').checked;
+            if (!value('start-date') || !value('end-date')) return '開始日と終了日を入力してください。';
+            if (!isAllDay && (!value('start-time') || !value('end-time'))) return '開始時刻と終了時刻を入力してください。';
+            if (value('end-date') < value('start-date')) return '終了日が開始日より前になっています。';
+            if (!isAllDay && value('end-date') === value('start-date') && value('end-time') < value('start-time')) return '終了時刻が開始時刻より前になっています。';
+            return null;
+        };
+
         window.saveAddMenu = () => {
+            if (currentModalMode === 'schedule' && document.getElementById('add-modal-title').value.trim()) {
+                const dateError = getScheduleDateError();
+                if (dateError) { alert(dateError); return; }
+            }
             window.saveStateToHistory(); 
             const dateStr = addModalTargetDate;
             if (!allPlanners[dateStr]) allPlanners[dateStr] = { classes: {}, reminders: [], events: [] };
@@ -3874,7 +4319,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             safeSetItem(LS_KEY, JSON.stringify(allPlanners)); window.saveToFirebase(); window.closeAddMenu(); window.renderCurrentView(); 
         };
 
-        window.changeMonthView = (offset) => { calendarDisplayDate.setMonth(calendarDisplayDate.getMonth() + offset); renderMonthView(); };
+        window.changeMonthView = (offset) => { calendarDisplayDate = shiftMonth(calendarDisplayDate, offset); renderMonthView(); };
 
         const renderMonthView = () => {
             const year = calendarDisplayDate.getFullYear(), month = calendarDisplayDate.getMonth();
@@ -3904,7 +4349,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 let events = allPlanners[dateKey].events ? [...allPlanners[dateKey].events] : [];
                 events = events.concat(getSpecialClassesAsEvents(dateKey));
                 events.forEach(ev => {
-                    const sDate = ev.start ? ev.start.split('T')[0] : dateKey; const eDate = ev.end ? ev.end.split('T')[0] : sDate;
+                    const sDate = ev.start ? ev.start.split('T')[0] : dateKey; const eDate = getEventEndDate(ev, sDate);
                     if (sDate !== eDate) multiDayEvents.push({ ...ev, sDate, eDate, originalDateKey: dateKey });
                     else {
                         if (ev.isAllDay) { if (!singleDayAllDayEvents[sDate]) singleDayAllDayEvents[sDate] = []; singleDayAllDayEvents[sDate].push({ ...ev, originalDateKey: dateKey }); } 
@@ -3913,6 +4358,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 });
             }
 
+            const tasksByDate = getTasksByDate();
             const allDaySlots = Array(42).fill(null).map(() => []); const overflowCounts = Array(42).fill(0);
 
             multiDayEvents.sort((a, b) => {
@@ -3954,7 +4400,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                         const cData = getPeriodClass(dStr, p, dObj); if (cData) dayItems.push({ type: 'class', event: cData, period: p });
                     });
                 }
-                (data.reminders || []).forEach(t => dayItems.push({ type: 'task', event: t }));
+                (tasksByDate[dStr] || []).forEach(t => dayItems.push({ type: 'task', event: t }));
 
                 dayItems.forEach(item => { let row = 0; while(allDaySlots[i][row] !== undefined) row++; allDaySlots[i][row] = item; });
             }
@@ -3990,36 +4436,36 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                     if (r >= maxRows) { overCount++; continue; }
                     const topPx = r * rowHeight; 
 
-                    const locBadge = ev.location ? `<span class="ml-auto pl-1 text-[8px] opacity-75 shrink-0 max-w-[40%] truncate font-normal"><i class="fas fa-map-marker-alt text-[7px] mr-0.5"></i>${ev.location}</span>` : '';
+                    const locBadge = ev.location ? `<span class="ml-auto pl-1 text-[8px] opacity-75 shrink-0 max-w-[40%] truncate font-normal"><i class="fas fa-map-marker-alt text-[7px] mr-0.5"></i>${escapeHtml(ev.location)}</span>` : '';
                     if (slot.type === 'multi') {
                         if (slot.isSegmentStart) {
                             let multiColorClass = getMultiDayColorClass(ev.category); const days = slot.segmentLength;
-                            cellContentHtml += `<div class="absolute left-[2px] flex items-center bg-transparent border-b-2 ${multiColorClass} transition cursor-pointer hover:brightness-95 pointer-events-auto px-1" style="z-index: 25; top: ${topPx}px; height: ${itemHeight}px; width: calc(${days * 100}% + ${days - 1}px - 4px);" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><span class="font-bold text-[9px] flex-1 min-w-0 text-left truncate drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]">${ev.title}</span>${locBadge}</div>`;
+                            cellContentHtml += `<div class="absolute left-[2px] flex items-center bg-transparent border-b-2 ${multiColorClass} transition cursor-pointer hover:brightness-95 pointer-events-auto px-1" style="z-index: 25; top: ${topPx}px; height: ${itemHeight}px; width: calc(${days * 100}% + ${days - 1}px - 4px);" onclick="event.stopPropagation(); window.openEditMenu('${jsArg(ev.originalDateKey)}', 'schedule', '${jsArg(ev.id)}')"><span class="font-bold text-[9px] flex-1 min-w-0 text-left truncate drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]">${escapeHtml(ev.title)}</span>${locBadge}</div>`;
                         }
                     } else if (slot.type === 'allday') {
                         let bgColorClass = getEventColorClass(ev.category);
-                        cellContentHtml += `<div class="absolute left-[2px] right-[2px] rounded-sm flex items-center shadow-sm cursor-pointer border ${bgColorClass} transition hover:brightness-95 pointer-events-auto px-1" style="top: ${topPx}px; height: ${itemHeight}px;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><span class="font-bold truncate text-[9px] flex-1 min-w-0">${ev.title}</span>${locBadge}</div>`;
+                        cellContentHtml += `<div class="absolute left-[2px] right-[2px] rounded-sm flex items-center shadow-sm cursor-pointer border ${bgColorClass} transition hover:brightness-95 pointer-events-auto px-1" style="top: ${topPx}px; height: ${itemHeight}px;" onclick="event.stopPropagation(); window.openEditMenu('${jsArg(ev.originalDateKey)}', 'schedule', '${jsArg(ev.id)}')"><span class="font-bold truncate text-[9px] flex-1 min-w-0">${escapeHtml(ev.title)}</span>${locBadge}</div>`;
                     } else if (slot.type === 'time') {
                         let label = ev.start ? ev.start.split('T').pop().substring(0,5) : "";
                         let dotColor = ev.category === 'work' ? "bg-red-400" : (ev.category === 'jugyo' ? "bg-green-400" : (ev.category === 'club' ? "bg-blue-400" : (ev.category === 'student_council' ? "bg-purple-400" : (ev.category === 'private' ? "bg-orange-400" : "bg-gray-400"))));
-                        cellContentHtml += `<div class="absolute left-[2px] right-[2px] px-0.5 flex items-center bg-transparent cursor-pointer hover:bg-gray-100 rounded transition pointer-events-auto" style="top: ${topPx}px; height: ${itemHeight}px;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><div class="w-1 h-1 rounded-full ${dotColor} shrink-0 mr-0.5"></div><span class="font-bold text-gray-500 shrink-0 mr-0.5 text-[8px]">${label}</span><span class="font-bold text-gray-800 truncate text-[9px] flex-1 min-w-0">${ev.title}</span>${locBadge}</div>`;
+                        cellContentHtml += `<div class="absolute left-[2px] right-[2px] px-0.5 flex items-center bg-transparent cursor-pointer hover:bg-gray-100 rounded transition pointer-events-auto" style="top: ${topPx}px; height: ${itemHeight}px;" onclick="event.stopPropagation(); window.openEditMenu('${jsArg(ev.originalDateKey)}', 'schedule', '${jsArg(ev.id)}')"><div class="w-1 h-1 rounded-full ${dotColor} shrink-0 mr-0.5"></div><span class="font-bold text-gray-500 shrink-0 mr-0.5 text-[8px]">${escapeHtml(label)}</span><span class="font-bold text-gray-800 truncate text-[9px] flex-1 min-w-0">${escapeHtml(ev.title)}</span>${locBadge}</div>`;
                     } else if (slot.type === 'class') {
                         const p = slot.period; const cData = slot.event; const colorClass = getClassColorClass(cData.cls, cData.sub, cData.isSelfStudy); 
-                        let titleHtml = cData.cls || cData.sub ? `${cData.cls} ${cData.sub}` : (cData.memo ? cData.memo : `(${DAYS_STR[cData.sourceDay]}${cData.sourcePeriod})`);
+                        let titleHtml = escapeHtml(cData.cls || cData.sub ? `${cData.cls} ${cData.sub}` : (cData.memo ? cData.memo : `(${DAYS_STR[cData.sourceDay]}${cData.sourcePeriod})`));
                         if (cData.isSelfStudy) titleHtml += ` <span class="text-[9px] bg-yellow-200 text-yellow-800 px-1 rounded ml-1 font-bold">自習</span>`;
-                        cellContentHtml += `<div class="absolute left-[2px] right-[2px] rounded-sm px-0.5 flex items-center cursor-pointer border ${colorClass} transition hover:brightness-95 pointer-events-auto" style="top: ${topPx}px; height: ${itemHeight}px;" onclick="event.stopPropagation(); window.openWeeklyPlanModal('${dStr}', '${p.id}', '${p.name}')"><span class="font-bold opacity-70 shrink-0 mr-0.5 text-[8px]">${p.name}</span><span class="font-bold truncate text-[9px]">${titleHtml}</span></div>`;
+                        cellContentHtml += `<div class="absolute left-[2px] right-[2px] rounded-sm px-0.5 flex items-center cursor-pointer border ${colorClass} transition hover:brightness-95 pointer-events-auto" style="top: ${topPx}px; height: ${itemHeight}px;" onclick="event.stopPropagation(); window.openWeeklyPlanModal('${jsArg(dStr)}', '${jsArg(p.id)}', '${jsArg(p.name)}')"><span class="font-bold opacity-70 shrink-0 mr-0.5 text-[8px]">${escapeHtml(p.name)}</span><span class="font-bold truncate text-[9px]">${titleHtml}</span></div>`;
                     } else if (slot.type === 'task') {
                         const icon = ev.completed ? '<i class="fas fa-check-circle text-blue-500"></i>' : '<i class="far fa-square text-gray-300"></i>'; 
                         const style = ev.completed ? 'text-gray-400 line-through opacity-70' : 'text-[#4a5f73]'; 
-                        cellContentHtml += `<div class="absolute left-[2px] right-[2px] px-0.5 flex items-center bg-transparent border border-gray-200 rounded cursor-pointer bg-white hover:bg-gray-100 shadow-sm ${style} transition pointer-events-auto" style="top: ${topPx}px; height: ${itemHeight}px;" onclick="event.stopPropagation(); window.openEditMenu('${dStr}', 'task', '${ev.id}')"><div class="shrink-0 mr-0.5 text-[8px] flex items-center" onclick="event.stopPropagation(); window.toggleTaskGlobal('${dStr}', '${ev.id}', ${!ev.completed})">${icon}</div><span class="font-bold truncate text-[9px]">${ev.title}</span></div>`;
+                        cellContentHtml += `<div class="absolute left-[2px] right-[2px] px-0.5 flex items-center bg-transparent border border-gray-200 rounded cursor-pointer bg-white hover:bg-gray-100 shadow-sm ${style} transition pointer-events-auto" style="top: ${topPx}px; height: ${itemHeight}px;" onclick="event.stopPropagation(); window.openEditMenu('${jsArg(ev.originalDateKey)}', 'task', '${jsArg(ev.id)}')"><div class="shrink-0 mr-0.5 text-[8px] flex items-center" onclick="event.stopPropagation(); window.toggleTaskGlobal('${jsArg(ev.originalDateKey)}', '${jsArg(ev.id)}', ${!ev.completed})">${icon}</div><span class="font-bold truncate text-[9px]">${escapeHtml(ev.title)}</span></div>`;
                     }
                 }
                 let overflowHtml = overCount > 0 ? `<div class="absolute bottom-0 right-0.5 z-30 text-[9px] sm:text-[10px] font-bold text-[#4a5f73] bg-gray-100/90 px-1 py-0.5 rounded shadow-sm border border-gray-200 pointer-events-none">+${overCount}</div>` : '';
                 
-                const holiHtml = holiName && isCurrentMonth ? `<span class="text-[8px] text-red-500 font-bold ml-1 mt-0.5 truncate flex-1">${holiName}</span>` : '';
+                const holiHtml = holiName && isCurrentMonth ? `<span class="text-[8px] text-red-500 font-bold ml-1 mt-0.5 truncate flex-1">${escapeHtml(holiName)}</span>` : '';
                 
                 html += `
-                    <div id="${cellId}" class="calendar-cell ${cellBgClass} ${todayBorderClass} relative min-h-0 h-full ${isSelectedClass}" onclick="event.stopPropagation(); window.handleMonthCellClick('${dStr}')">
+                    <div id="${cellId}" class="calendar-cell ${cellBgClass} ${todayBorderClass} relative min-h-0 h-full ${isSelectedClass}" onclick="event.stopPropagation(); window.handleMonthCellClick('${jsArg(dStr)}')">
                         <div class="absolute top-0.5 left-0.5 right-0.5 z-30 pointer-events-none flex justify-between shrink-0 h-5">
                             <div class="w-[calc(100%-20px)] overflow-hidden">${holiHtml}</div>
                             <span class="date-link ${dateNumClass} text-[10px] font-bold shrink-0 ml-auto flex items-center justify-center">${dObj.getDate()}</span>
@@ -4080,7 +4526,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 let events = allPlanners[dateKey].events ? [...allPlanners[dateKey].events] : [];
                 events = events.concat(getSpecialClassesAsEvents(dateKey));
                 events.forEach(ev => {
-                    const sDate = ev.start ? ev.start.split('T')[0] : dateKey; const eDate = ev.end ? ev.end.split('T')[0] : sDate;
+                    const sDate = ev.start ? ev.start.split('T')[0] : dateKey; const eDate = getEventEndDate(ev, sDate);
                     if (eDate >= viewStartDateStr && sDate <= viewEndDateStr) {
                         if (ev.isAllDay) {
                             if (sDate !== eDate) multiDayEvents.push({ ...ev, sDate, eDate, originalDateKey: dateKey });
@@ -4108,6 +4554,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 });
             }
 
+            const tasksByDate = getTasksByDate();
             const allDaySlots = Array(7).fill(null).map(() => []);
             multiDayEvents.sort((a, b) => {
                 const lenA = new Date(a.eDate) - new Date(a.sDate); const lenB = new Date(b.eDate) - new Date(b.sDate);
@@ -4132,7 +4579,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             for (let i = 0; i < 7; i++) {
                 const dStr = weekDates[i]; const data = allPlanners[dStr] || {}; let dayItems = [];
                 (singleDayAllDayEvents[dStr] || []).forEach(ev => dayItems.push({ type: 'allday', event: ev }));
-                (data.reminders || []).forEach(t => dayItems.push({ type: 'task', event: t }));
+                (tasksByDate[dStr] || []).forEach(t => dayItems.push({ type: 'task', event: t }));
                 dayItems.forEach(item => { let row = 0; while(allDaySlots[i][row] !== undefined) row++; allDaySlots[i][row] = item; });
             }
 
@@ -4161,20 +4608,20 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                         if (slot.isSegmentStart) {
                             const ev = slot.event; let multiColorClass = getMultiDayColorClass(ev.category);
                             const leftPct = (c / 7) * 100; const widthPct = (slot.segmentLength / 7) * 100;
-                            const locBadge = ev.location ? `<span class="ml-auto pl-1 text-[7px] opacity-75 shrink-0 max-w-[40%] truncate font-normal"><i class="fas fa-map-marker-alt text-[6px] mr-0.5"></i>${ev.location}</span>` : '';
-                            allDayHtml += `<div class="absolute flex items-center bg-transparent border-b-2 cursor-pointer hover:brightness-95 transition px-1 ${multiColorClass}" style="top: ${topPx}px; left: calc(${leftPct}% + 2px); width: calc(${widthPct}% - 4px); height: ${itemHeight}px; z-index: 10;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><span class="font-bold text-[8px] flex-1 min-w-0 text-left truncate drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]">${ev.title}</span>${locBadge}</div>`;
+                            const locBadge = ev.location ? `<span class="ml-auto pl-1 text-[7px] opacity-75 shrink-0 max-w-[40%] truncate font-normal"><i class="fas fa-map-marker-alt text-[6px] mr-0.5"></i>${escapeHtml(ev.location)}</span>` : '';
+                            allDayHtml += `<div class="absolute flex items-center bg-transparent border-b-2 cursor-pointer hover:brightness-95 transition px-1 ${multiColorClass}" style="top: ${topPx}px; left: calc(${leftPct}% + 2px); width: calc(${widthPct}% - 4px); height: ${itemHeight}px; z-index: 10;" onclick="event.stopPropagation(); window.openEditMenu('${jsArg(ev.originalDateKey)}', 'schedule', '${jsArg(ev.id)}')"><span class="font-bold text-[8px] flex-1 min-w-0 text-left truncate drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]">${escapeHtml(ev.title)}</span>${locBadge}</div>`;
                         }
                     } else if (slot.type === 'allday') {
                         const ev = slot.event; let bgColorClass = getEventColorClass(ev.category);
                         const leftPct = (c / 7) * 100; const widthPct = (1 / 7) * 100;
-                        const locBadge = ev.location ? `<span class="ml-auto pl-1 text-[7px] opacity-75 shrink-0 max-w-[40%] truncate font-normal"><i class="fas fa-map-marker-alt text-[6px] mr-0.5"></i>${ev.location}</span>` : '';
-                        allDayHtml += `<div class="absolute rounded-sm flex items-center shadow-sm cursor-pointer hover:brightness-110 transition border px-1 ${bgColorClass}" style="top: ${topPx}px; left: calc(${leftPct}% + 2px); width: calc(${widthPct}% - 4px); height: ${itemHeight}px; z-index: 10;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><span class="font-bold text-[8px] truncate flex-1 min-w-0">${ev.title}</span>${locBadge}</div>`;
+                        const locBadge = ev.location ? `<span class="ml-auto pl-1 text-[7px] opacity-75 shrink-0 max-w-[40%] truncate font-normal"><i class="fas fa-map-marker-alt text-[6px] mr-0.5"></i>${escapeHtml(ev.location)}</span>` : '';
+                        allDayHtml += `<div class="absolute rounded-sm flex items-center shadow-sm cursor-pointer hover:brightness-110 transition border px-1 ${bgColorClass}" style="top: ${topPx}px; left: calc(${leftPct}% + 2px); width: calc(${widthPct}% - 4px); height: ${itemHeight}px; z-index: 10;" onclick="event.stopPropagation(); window.openEditMenu('${jsArg(ev.originalDateKey)}', 'schedule', '${jsArg(ev.id)}')"><span class="font-bold text-[8px] truncate flex-1 min-w-0">${escapeHtml(ev.title)}</span>${locBadge}</div>`;
                     } else if (slot.type === 'task') {
                         const t = slot.event;
                         const icon = t.completed ? '<i class="fas fa-check-circle text-blue-500"></i>' : '<i class="far fa-square text-gray-300"></i>'; 
                         const style = t.completed ? 'text-gray-400 line-through opacity-70' : 'text-[#4a5f73]'; 
                         const leftPct = (c / 7) * 100; const widthPct = (1 / 7) * 100;
-                        allDayHtml += `<div class="absolute rounded-sm flex items-center shadow-sm cursor-pointer hover:bg-gray-100 transition bg-white border border-gray-200 ${style}" style="top: ${topPx}px; left: calc(${leftPct}% + 2px); width: calc(${widthPct}% - 4px); height: ${itemHeight}px; z-index: 10;" onclick="event.stopPropagation(); window.openEditMenu('${weekDates[c]}', 'task', '${t.id}')"><div class="shrink-0 cursor-pointer flex items-center justify-center pl-0.5" onclick="event.stopPropagation(); window.toggleTaskGlobal('${weekDates[c]}', '${t.id}', ${!t.completed})">${icon}</div><span class="font-bold text-[8px] truncate px-1">${t.title}</span></div>`;
+                        allDayHtml += `<div class="absolute rounded-sm flex items-center shadow-sm cursor-pointer hover:bg-gray-100 transition bg-white border border-gray-200 ${style}" style="top: ${topPx}px; left: calc(${leftPct}% + 2px); width: calc(${widthPct}% - 4px); height: ${itemHeight}px; z-index: 10;" onclick="event.stopPropagation(); window.openEditMenu('${jsArg(t.originalDateKey)}', 'task', '${jsArg(t.id)}')"><div class="shrink-0 cursor-pointer flex items-center justify-center pl-0.5" onclick="event.stopPropagation(); window.toggleTaskGlobal('${jsArg(t.originalDateKey)}', '${jsArg(t.id)}', ${!t.completed})">${icon}</div><span class="font-bold text-[8px] truncate px-1">${escapeHtml(t.title)}</span></div>`;
                     }
                 }
             }
@@ -4203,7 +4650,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 const color = isSunOrHoli ? 'text-red-500' : (isSat ? 'text-blue-500' : 'text-[#4a5f73]');
                 const headerBg = isToday ? 'bg-blue-50/50' : ((isSunOrHoli || isSat) ? 'bg-indigo-50/50' : 'bg-white');
 
-                const holiHtml = holiName ? `<div class="text-[7px] text-red-500 truncate mt-0.5 font-normal w-full text-center">${holiName}</div>` : '';
+                const holiHtml = holiName ? `<div class="text-[7px] text-red-500 truncate mt-0.5 font-normal w-full text-center">${escapeHtml(holiName)}</div>` : '';
 
                 headerHtml += `<div class="border-r border-gray-300 flex flex-col justify-center items-center py-0.5 relative ${headerBg}">
                     <div class="flex items-center gap-1">
@@ -4265,18 +4712,18 @@ window.handleCellClick = function(viewType, dateStr, hour) {
 
                     if (item.isClass) {
                         const p = item.period; const cData = item.cData; const blockClass = getClassColorClass(cData.cls, cData.sub, cData.isSelfStudy); 
-                        let titleHtml = cData.cls || cData.sub ? `${cData.cls} ${cData.sub}` : (cData.memo ? cData.memo : `(${DAYS_STR[cData.sourceDay]}${cData.sourcePeriod})`);
+                        let titleHtml = escapeHtml(cData.cls || cData.sub ? `${cData.cls} ${cData.sub}` : (cData.memo ? cData.memo : `(${DAYS_STR[cData.sourceDay]}${cData.sourcePeriod})`));
                         if (cData.isSelfStudy) titleHtml += ` <span class="text-[9px] bg-yellow-200 text-yellow-800 px-1 rounded ml-1 font-bold">自習</span>`;
                         
                         if (cData.unitPlanTask) {
-                            titleHtml += `<br><span class="text-[8px] font-normal opacity-80 mt-0.5 truncate inline-block w-full">${cData.unitPlanTask}</span>`;
+                            titleHtml += `<br><span class="text-[8px] font-normal opacity-80 mt-0.5 truncate inline-block w-full">${escapeHtml(cData.unitPlanTask)}</span>`;
                         }
                         
-                        colContent += `<div class="absolute rounded-sm p-0.5 overflow-hidden flex flex-col leading-tight transition shadow-sm border pointer-events-auto z-10 cursor-pointer hover:brightness-95 ${blockClass}" style="top: ${item.startPos}%; left: ${leftStr}; width: ${widthStr}; height: ${heightPct}%; opacity: 0.95;" onclick="event.stopPropagation(); window.openWeeklyPlanModal('${curStr}', '${p.id}', '${p.name}')"><div class="flex items-start gap-0.5 w-full mt-1"><span class="font-bold text-[8px] opacity-80 shrink-0 mt-[1px]">${p.name || ''}</span><span class="font-bold text-[9px] w-full flex-1 break-words">${titleHtml}</span>${item.badge}</div></div>`;
+                        colContent += `<div class="absolute rounded-sm p-0.5 overflow-hidden flex flex-col leading-tight transition shadow-sm border pointer-events-auto z-10 cursor-pointer hover:brightness-95 ${blockClass}" style="top: ${item.startPos}%; left: ${leftStr}; width: ${widthStr}; height: ${heightPct}%; opacity: 0.95;" onclick="event.stopPropagation(); window.openWeeklyPlanModal('${curStr}', '${jsArg(p.id)}', '${jsArg(p.name)}')"><div class="flex items-start gap-0.5 w-full mt-1"><span class="font-bold text-[8px] opacity-80 shrink-0 mt-[1px]">${escapeHtml(p.name || '')}</span><span class="font-bold text-[9px] w-full flex-1 break-words">${titleHtml}</span>${item.badge}</div></div>`;
                     } else {
                         const ev = item.ev; let bgColorClass = getEventColorClass(ev.category);
-                        const locHtml = ev.location ? `<span class="ml-auto pl-1 text-[7px] opacity-80 shrink-0 max-w-[45%] truncate font-normal pointer-events-none"><i class="fas fa-map-marker-alt text-[6px] mr-0.5"></i>${ev.location}</span>` : '';
-                        colContent += `<div class="absolute rounded-sm p-0.5 overflow-hidden flex flex-col leading-tight shadow-md border z-20 cursor-pointer hover:brightness-110 transition pointer-events-auto ${bgColorClass}" style="top: ${item.startPos}%; left: ${leftStr}; width: ${widthStr}; height: ${heightPct}%;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')"><div class="flex items-center justify-between w-full mb-0.5"><span class="font-bold opacity-90 text-[8px] shrink-0 pointer-events-none">${ev.drawStart}</span>${locHtml}</div><span class="truncate text-[9px] font-bold pointer-events-none leading-snug">${ev.title}</span></div>`;
+                        const locHtml = ev.location ? `<span class="ml-auto pl-1 text-[7px] opacity-80 shrink-0 max-w-[45%] truncate font-normal pointer-events-none"><i class="fas fa-map-marker-alt text-[6px] mr-0.5"></i>${escapeHtml(ev.location)}</span>` : '';
+                        colContent += `<div class="absolute rounded-sm p-0.5 overflow-hidden flex flex-col leading-tight shadow-md border z-20 cursor-pointer hover:brightness-110 transition pointer-events-auto ${bgColorClass}" style="top: ${item.startPos}%; left: ${leftStr}; width: ${widthStr}; height: ${heightPct}%;" onclick="event.stopPropagation(); window.openEditMenu('${jsArg(ev.originalDateKey)}', 'schedule', '${jsArg(ev.id)}')"><div class="flex items-center justify-between w-full mb-0.5"><span class="font-bold opacity-90 text-[8px] shrink-0 pointer-events-none">${escapeHtml(ev.drawStart)}</span>${locHtml}</div><span class="truncate text-[9px] font-bold pointer-events-none leading-snug">${escapeHtml(ev.title)}</span></div>`;
                     }
                 });
                 
@@ -4352,7 +4799,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
 
         window.changeDayViewMonth = (offsetMonths) => {
             window.saveDayMemoLocally();
-            calendarDisplayDate.setMonth(calendarDisplayDate.getMonth() + offsetMonths);
+            calendarDisplayDate = shiftMonth(calendarDisplayDate, offsetMonths);
             renderDayView();
         };
 
@@ -4419,7 +4866,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                     : (d.getDay() === 0 || getHolidayName(d) ? 'text-red-500 hover:bg-gray-200' : (d.getDay() === 6 ? 'text-blue-500 hover:bg-gray-200' : 'text-gray-600 hover:bg-gray-200'));
                 const todayRing = (isBtnToday && !isActive) ? 'ring-1 ring-blue-400' : '';
                 dateBarHtml += `
-                    <button onclick="window.selectDayViewDate('${dStr}')" class="px-1.5 py-0.5 rounded shrink-0 transition flex flex-col items-center leading-none ${cls} ${todayRing}">
+                    <button onclick="window.selectDayViewDate('${jsArg(dStr)}')" class="px-1.5 py-0.5 rounded shrink-0 transition flex flex-col items-center leading-none ${cls} ${todayRing}">
                         <span class="text-[10px] font-bold">${d.getDate()}</span>
                         <span class="text-[7px] opacity-85 mt-0.5">(${DAYS_STR[d.getDay()]})</span>
                     </button>`;
@@ -4444,7 +4891,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 events = events.concat(getSpecialClassesAsEvents(dateKey));
                 events.forEach(ev => {
                     const sDate = ev.start ? ev.start.split('T')[0] : dateKey;
-                    const eDate = ev.end ? ev.end.split('T')[0] : sDate;
+                    const eDate = getEventEndDate(ev, sDate);
                     if (curStr >= sDate && curStr <= eDate) {
                         if (ev.isAllDay) {
                             allDayEvents.push({ ...ev, originalDateKey: dateKey });
@@ -4463,7 +4910,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             if (allDayEvents.length > 0) {
                 allDayContainer.classList.remove('hidden');
                 allDayList.innerHTML = allDayEvents.map(ev => `
-                    <div class="px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer hover:brightness-95 ${getEventColorClass(ev.category)}" onclick="window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')">${ev.title}</div>
+                    <div class="px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer hover:brightness-95 ${getEventColorClass(ev.category)}" onclick="window.openEditMenu('${jsArg(ev.originalDateKey)}', 'schedule', '${jsArg(ev.id)}')">${escapeHtml(ev.title)}</div>
                 `).join('');
             } else {
                 allDayContainer.classList.add('hidden');
@@ -4485,9 +4932,9 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 const bgColorClass = getEventColorClass(ev.category);
                 const locStr = ev.location ? ` (${ev.location})` : '';
                 tlHtml += `
-                    <div class="absolute rounded px-1.5 py-0.5 overflow-hidden flex flex-col leading-tight shadow-sm border z-20 cursor-pointer hover:brightness-95 transition ${bgColorClass}" style="top: ${ev.startPos}%; left: ${leftStr}; width: ${widthStr}; height: ${heightPct}%;" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey}', 'schedule', '${ev.id}')">
-                        <span class="text-[9px] opacity-80 font-bold">${ev.drawStart} - ${ev.drawEnd}</span>
-                        <span class="text-[10px] font-bold truncate">${ev.title}${locStr}</span>
+                    <div class="absolute rounded px-1.5 py-0.5 overflow-hidden flex flex-col leading-tight shadow-sm border z-20 cursor-pointer hover:brightness-95 transition ${bgColorClass}" style="top: ${ev.startPos}%; left: ${leftStr}; width: ${widthStr}; height: ${heightPct}%;" onclick="event.stopPropagation(); window.openEditMenu('${jsArg(ev.originalDateKey)}', 'schedule', '${jsArg(ev.id)}')">
+                        <span class="text-[9px] opacity-80 font-bold">${escapeHtml(ev.drawStart)} - ${escapeHtml(ev.drawEnd)}</span>
+                        <span class="text-[10px] font-bold truncate">${escapeHtml(ev.title)}${escapeHtml(locStr)}</span>
                     </div>`;
             });
 
@@ -4544,7 +4991,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                             <div class="flex-1 px-1.5 py-0.5 min-w-0 flex items-center gap-1.5">
                                 ${isCut ? '<span class="text-[10px] font-bold">カット</span>' : (
                                     (title || memo)
-                                        ? `<span class="text-[10px] font-bold truncate">${title}</span>${memo ? `<span class="text-[9px] opacity-75 truncate">${memo}</span>` : ''}`
+                                        ? `<span class="text-[10px] font-bold truncate">${escapeHtml(title)}</span>${memo ? `<span class="text-[9px] opacity-75 truncate">${escapeHtml(memo)}</span>` : ''}`
                                         : '<span class="text-[9px] text-gray-300">予定なし</span>'
                                 )}
                             </div>
@@ -4575,19 +5022,19 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                         const skipBadge = cData.isSelfStudy ? `<span class="text-[8px] bg-yellow-200 text-yellow-800 px-1 rounded ml-1 shrink-0">スキップ</span>` : '';
                         contentHtml = `
                             <div class="flex items-center justify-between w-full gap-1">
-                                <span class="text-[11px] font-bold truncate">${cData.cls || ''} ${cData.sub || ''}</span>
+                                <span class="text-[11px] font-bold truncate">${escapeHtml(cData.cls || '')} ${escapeHtml(cData.sub || '')}</span>
                                 <div class="flex items-center shrink-0">${countBadge}${skipBadge}</div>
                             </div>
-                            ${unitTask ? `<div class="text-[9px] opacity-85 truncate leading-tight">単元: ${unitTask}</div>` : ''}
-                            ${cData.memo ? `<div class="text-[9px] opacity-75 truncate leading-tight">${cData.memo}</div>` : ''}
+                            ${unitTask ? `<div class="text-[9px] opacity-85 truncate leading-tight">単元: ${escapeHtml(unitTask)}</div>` : ''}
+                            ${cData.memo ? `<div class="text-[9px] opacity-75 truncate leading-tight">${escapeHtml(cData.memo)}</div>` : ''}
                         `;
                     }
                     wpHtml += `
-                        <div onclick="window.openWeeklyPlanModal('${curStr}', '${p.id}', '${p.name}')" class="flex-1 min-h-0 flex rounded border overflow-hidden cursor-pointer transition ${cardColor}">
+                        <div onclick="window.openWeeklyPlanModal('${curStr}', '${jsArg(p.id)}', '${jsArg(p.name)}')" class="flex-1 min-h-0 flex rounded border overflow-hidden cursor-pointer transition ${cardColor}">
 
                             <div class="w-10 sm:w-12 bg-black/5 border-r border-black/10 px-1 py-0.5 flex flex-col justify-center items-center shrink-0 leading-tight">
-                                <span class="text-[10px] font-bold">${p.name}</span>
-                                <span class="text-[8px] opacity-70">${p.s || ''}</span>
+                                <span class="text-[10px] font-bold">${escapeHtml(p.name)}</span>
+                                <span class="text-[8px] opacity-70">${escapeHtml(p.s || '')}</span>
                             </div>
                             <div class="flex-1 px-1.5 py-0.5 min-w-0 flex flex-col justify-center">${contentHtml}</div>
                         </div>`;
@@ -4597,7 +5044,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
 
 
             // 6. 本日のタスク描画
-            const reminders = data.reminders || [];
+            const reminders = getTasksByDate()[curStr] || [];
             let taskHtml = '';
             if (reminders.length === 0) {
                 taskHtml = '<div class="text-center py-3 text-[11px] text-gray-400">タスクはありません</div>';
@@ -4606,11 +5053,11 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                     const icon = t.completed ? '<i class="fas fa-check-square text-blue-600 text-sm"></i>' : '<i class="far fa-square text-gray-400 text-sm"></i>';
                     const textStyle = t.completed ? 'line-through text-gray-400' : 'text-gray-800';
                     taskHtml += `
-                        <div class="flex items-start gap-2 py-1 px-1 rounded hover:bg-gray-50 cursor-pointer transition" onclick="window.openEditMenu('${curStr}', 'task', '${t.id}')">
-                            <div class="mt-0.5 shrink-0" onclick="event.stopPropagation(); window.toggleTaskGlobal('${curStr}', '${t.id}', ${!t.completed})">${icon}</div>
+                        <div class="flex items-start gap-2 py-1 px-1 rounded hover:bg-gray-50 cursor-pointer transition" onclick="window.openEditMenu('${jsArg(t.originalDateKey)}', 'task', '${jsArg(t.id)}')">
+                            <div class="mt-0.5 shrink-0" onclick="event.stopPropagation(); window.toggleTaskGlobal('${jsArg(t.originalDateKey)}', '${jsArg(t.id)}', ${!t.completed})">${icon}</div>
                             <div class="flex-1 min-w-0">
-                                <div class="text-xs font-medium ${textStyle} break-words">${t.title}</div>
-                                ${t.memo ? `<div class="text-[10px] text-gray-400 truncate">${t.memo}</div>` : ''}
+                                <div class="text-xs font-medium ${textStyle} break-words">${escapeHtml(t.title)}</div>
+                                ${t.memo ? `<div class="text-[10px] text-gray-400 truncate">${escapeHtml(t.memo)}</div>` : ''}
                             </div>
                         </div>`;
                 });
@@ -4639,6 +5086,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
         window.dayMemoCurrentDateStr = null;
         let dayLastX = 0, dayLastY = 0, dayStartX = 0, dayStartY = 0;
         let dayMemoAutoSaveTimeout = null;
+        let loadedDayMemoHtml = ''; // 読み込んだときの内容。変更の有無の判定に使う
 
         window.initDayMemoCanvas = () => {
             window.dayMemoCanvas = document.getElementById('day-memo-canvas');
@@ -4731,18 +5179,37 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                     window.dayMemoCtx.drawImage(window.dayOverlayCanvas, 0, 0);
                     window.dayOverlayCtx.clearRect(0, 0, window.dayOverlayCanvas.width, window.dayOverlayCanvas.height);
                 }
+                window.dayMemoCtx.globalCompositeOperation = 'source-over';
                 window.triggerAutoSaveDayMemo();
             });
         };
 
+        // 自動保存の待ち時間中の入力があれば、画面の内容が置き換わる前に保存する
+        window.flushDayMemo = () => {
+            if (dayMemoAutoSaveTimeout) window.saveDayMemoLocally();
+        };
+        window.addEventListener('pagehide', () => window.flushDayMemo());
+
+        // 未保存の入力を破棄する（ログアウト時などに、別アカウントへ書き込まないため）
+        window.discardDayMemo = () => {
+            if (dayMemoAutoSaveTimeout) clearTimeout(dayMemoAutoSaveTimeout);
+            dayMemoAutoSaveTimeout = null;
+            window.dayMemoCurrentDateStr = null;
+            window.dayHasCanvasChanged = false;
+        };
+
         window.loadDayMemoForDate = (dateStr) => {
+            window.flushDayMemo();
             window.dayMemoCurrentDateStr = dateStr;
             window.dayMemoUndoStack = [];
             window.dayMemoRedoStack = [];
             window.dayHasCanvasChanged = false;
             const data = allPlanners[dateStr] || {};
             const contentEl = document.getElementById('day-memo-content');
-            if (contentEl) contentEl.innerHTML = data.dailyMemo || '';
+            if (contentEl) {
+                contentEl.innerHTML = sanitizeHtml(data.dailyMemo);
+                loadedDayMemoHtml = contentEl.innerHTML;
+            }
 
             if (window.dayMemoCanvas && window.dayMemoCtx) {
                 const wrapper = document.getElementById('day-memo-canvas-wrapper');
@@ -4753,7 +5220,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                     window.dayOverlayCanvas.height = wrapper.offsetHeight;
                 }
                 window.dayMemoCtx.clearRect(0, 0, window.dayMemoCanvas.width, window.dayMemoCanvas.height);
-                if (data.dailyCanvas) {
+                if (isImageData(data.dailyCanvas)) {
                     const img = new Image();
                     img.onload = () => window.dayMemoCtx.drawImage(img, 0, 0);
                     img.src = data.dailyCanvas;
@@ -4767,11 +5234,14 @@ window.handleCellClick = function(viewType, dateStr, hour) {
         };
 
         window.saveDayMemoLocally = () => {
+            if (dayMemoAutoSaveTimeout) clearTimeout(dayMemoAutoSaveTimeout);
+            dayMemoAutoSaveTimeout = null;
             const dStr = window.dayMemoCurrentDateStr;
             if (!dStr || currentView !== 'day') return;
-            if (!allPlanners[dStr]) allPlanners[dStr] = { classes: {}, reminders: [], events: [] };
             const contentEl = document.getElementById('day-memo-content');
-            if (contentEl) allPlanners[dStr].dailyMemo = contentEl.innerHTML;
+            if (contentEl.innerHTML === loadedDayMemoHtml && !window.dayHasCanvasChanged) return;
+            if (!allPlanners[dStr]) allPlanners[dStr] = { classes: {}, reminders: [], events: [] };
+            allPlanners[dStr].dailyMemo = loadedDayMemoHtml = contentEl.innerHTML;
             if (window.dayHasCanvasChanged && window.dayMemoCanvas) {
                 allPlanners[dStr].dailyCanvas = window.dayMemoCanvas.toDataURL('image/png');
                 window.dayHasCanvasChanged = false;
@@ -4817,11 +5287,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             }
             const qLower = query.toLowerCase();
             const results = [];
-            const stripHtml = (html) => {
-                const div = document.createElement('div');
-                div.innerHTML = html || '';
-                return (div.innerText || div.textContent || '').trim();
-            };
+            const stripHtml = (html) => htmlToText(html).trim();
 
             // 1. 予定・タスク・週案簿・日別メモ
             Object.keys(allPlanners).sort().reverse().forEach(dateStr => {
@@ -4829,13 +5295,14 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 (p.events || []).forEach(ev => {
                     const text = `${ev.title || ''} ${ev.location || ''} ${ev.memo || ''}`;
                     if (text.toLowerCase().includes(qLower)) {
-                        results.push({ type: '予定', badge: 'bg-red-100 text-red-700', where: `${dateStr}`, title: ev.title || '(無題)', snippet: ev.memo || ev.location || '', action: `window.jumpToSearchResult('day', '${dateStr}')` });
+                        results.push({ type: '予定', badge: 'bg-red-100 text-red-700', where: `${dateStr}`, title: ev.title || '(無題)', snippet: ev.memo || ev.location || '', action: `window.jumpToSearchResult('day', '${jsArg(dateStr)}')` });
                     }
                 });
                 (p.reminders || []).forEach(t => {
                     const text = `${t.title || ''} ${t.memo || ''}`;
                     if (text.toLowerCase().includes(qLower)) {
-                        results.push({ type: 'タスク', badge: 'bg-blue-100 text-blue-700', where: `${dateStr}`, title: t.title || '(無題)', snippet: t.memo || '', action: `window.jumpToSearchResult('day', '${dateStr}')` });
+                        const taskDate = getTaskDate(t, dateStr);
+                        results.push({ type: 'タスク', badge: 'bg-blue-100 text-blue-700', where: taskDate, title: t.title || '(無題)', snippet: t.memo || '', action: `window.jumpToSearchResult('day', '${jsArg(taskDate)}')` });
                     }
                 });
                 if (p.classes) {
@@ -4845,14 +5312,14 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                         const text = `${c.cls || ''} ${c.sub || ''} ${c.title || ''} ${c.memo || ''}`;
                         if (text.toLowerCase().includes(qLower)) {
                             const label = pId.startsWith('sp_') ? (pId === 'sp_morning' ? '朝' : (pId === 'sp_noon' ? '昼' : '放課後')) : `${pId.replace('p_', '')}限`;
-                            results.push({ type: '週案簿', badge: 'bg-green-100 text-green-700', where: `${dateStr} (${label})`, title: `${c.cls || ''} ${c.sub || c.title || ''}`.trim() || '(メモのみ)', snippet: c.memo || '', action: `window.jumpToSearchResult('day', '${dateStr}')` });
+                            results.push({ type: '週案簿', badge: 'bg-green-100 text-green-700', where: `${dateStr} (${label})`, title: `${c.cls || ''} ${c.sub || c.title || ''}`.trim() || '(メモのみ)', snippet: c.memo || '', action: `window.jumpToSearchResult('day', '${jsArg(dateStr)}')` });
                         }
                     });
                 }
                 if (p.dailyMemo) {
                     const plain = stripHtml(p.dailyMemo);
                     if (plain.toLowerCase().includes(qLower)) {
-                        results.push({ type: '日別メモ', badge: 'bg-yellow-100 text-yellow-800', where: `${dateStr}`, title: '日カレンダーメモ', snippet: plain.substring(0, 80), action: `window.jumpToSearchResult('day', '${dateStr}')` });
+                        results.push({ type: '日別メモ', badge: 'bg-yellow-100 text-yellow-800', where: `${dateStr}`, title: '日カレンダーメモ', snippet: plain.substring(0, 80), action: `window.jumpToSearchResult('day', '${jsArg(dateStr)}')` });
                     }
                 }
             });
@@ -4861,7 +5328,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             (allMemos || []).filter(m => !m.isDeleted && m.categoryId !== 'trash').forEach(m => {
                 const plain = stripHtml(m.content);
                 if (`${m.title || ''} ${plain}`.toLowerCase().includes(qLower)) {
-                    results.push({ type: 'メモ帳', badge: 'bg-purple-100 text-purple-700', where: 'メモ', title: m.title || '無題のメモ', snippet: plain.substring(0, 80), action: `window.jumpToSearchResult('memo', '${m.id}')` });
+                    results.push({ type: 'メモ帳', badge: 'bg-purple-100 text-purple-700', where: 'メモ', title: m.title || '無題のメモ', snippet: plain.substring(0, 80), action: `window.jumpToSearchResult('memo', '${jsArg(m.id)}')` });
                 }
             });
 
@@ -4871,7 +5338,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 (up.plans || []).forEach(row => {
                     const text = `${row.task || ''} ${row.activity || ''} ${row.note || ''}`;
                     if (text.toLowerCase().includes(qLower)) {
-                        results.push({ type: '単元計画', badge: 'bg-teal-100 text-teal-700', where: `${up.grade}年 ${up.subject} 第${row.hour}時`, title: row.task || '(課題未設定)', snippet: row.note || row.activity || '', action: `window.jumpToSearchResult('unit-plan', '${up.grade}')` });
+                        results.push({ type: '単元計画', badge: 'bg-teal-100 text-teal-700', where: `${up.grade}年 ${up.subject} 第${row.hour}時`, title: row.task || '(課題未設定)', snippet: row.note || row.activity || '', action: `window.jumpToSearchResult('unit-plan', '${jsArg(up.grade)}')` });
                     }
                 });
             });
@@ -4885,10 +5352,10 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                     <div onclick="${r.action}" class="p-2.5 bg-gray-50 hover:bg-blue-50 border border-gray-200 rounded-lg cursor-pointer transition">
                         <div class="flex items-center gap-2 mb-1">
                             <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${r.badge}">${r.type}</span>
-                            <span class="text-[10px] font-bold text-gray-500">${r.where}</span>
+                            <span class="text-[10px] font-bold text-gray-500">${escapeHtml(r.where)}</span>
                         </div>
-                        <div class="text-xs font-bold text-gray-800 truncate">${r.title}</div>
-                        ${r.snippet ? `<div class="text-[10px] text-gray-500 truncate mt-0.5">${r.snippet}</div>` : ''}
+                        <div class="text-xs font-bold text-gray-800 truncate">${escapeHtml(r.title)}</div>
+                        ${r.snippet ? `<div class="text-[10px] text-gray-500 truncate mt-0.5">${escapeHtml(r.snippet)}</div>` : ''}
                     </div>
                 `).join('');
             }
@@ -4971,6 +5438,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             const prev = window.dayMemoUndoStack.pop();
             const img = new Image();
             img.onload = () => {
+                window.dayMemoCtx.globalCompositeOperation = 'source-over'; // 消しゴムの合成モードが残っていると復元画像が描画されない
                 window.dayMemoCtx.clearRect(0, 0, window.dayMemoCanvas.width, window.dayMemoCanvas.height);
                 window.dayMemoCtx.drawImage(img, 0, 0);
                 window.dayHasCanvasChanged = true;
@@ -4986,6 +5454,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             const next = window.dayMemoRedoStack.pop();
             const img = new Image();
             img.onload = () => {
+                window.dayMemoCtx.globalCompositeOperation = 'source-over'; // 消しゴムの合成モードが残っていると復元画像が描画されない
                 window.dayMemoCtx.clearRect(0, 0, window.dayMemoCanvas.width, window.dayMemoCanvas.height);
                 window.dayMemoCtx.drawImage(img, 0, 0);
                 window.dayHasCanvasChanged = true;
@@ -4996,7 +5465,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
 
         const renderAgendaView = () => {
 
-            const dateSet = new Set(Object.keys(allPlanners)); const today = new Date(); const todayStr = getFormatDateStr(today);
+            const tasksByDate = getTasksByDate(); const dateSet = new Set([...Object.keys(allPlanners), ...Object.keys(tasksByDate)]); const today = new Date(); const todayStr = getFormatDateStr(today);
             for (let i = 0; i <= 30; i++) { const d = new Date(today); d.setDate(today.getDate() + i); dateSet.add(getFormatDateStr(d)); }
             const dates = Array.from(dateSet).sort((a,b)=>a.localeCompare(b)); 
             let html = '', count = 0;
@@ -5016,12 +5485,12 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                         if (cData && !cData.disabled && !cData.isCut) { 
                             if (window.shouldSkipEvent('class', null)) return;
                             const colorClass = getClassColorClass(cData.cls, cData.sub, cData.isSelfStudy);
-                            let titleHtml = cData.cls || cData.sub ? `${cData.cls} ${cData.sub}` : (cData.memo ? cData.memo : `(${DAYS_STR[cData.sourceDay]}${cData.sourcePeriod})`);
+                            let titleHtml = escapeHtml(cData.cls || cData.sub ? `${cData.cls} ${cData.sub}` : (cData.memo ? cData.memo : `(${DAYS_STR[cData.sourceDay]}${cData.sourcePeriod})`));
                             if (cData.isSelfStudy) titleHtml += ` <span class="text-[9px] bg-yellow-200 text-yellow-800 px-1 rounded ml-1 font-bold">自習</span>`;
-                            let memoHtml = (cData.memo && (cData.cls || cData.sub)) ? `<div class="opacity-80 text-[10px] mt-1.5 whitespace-pre-wrap break-words border-t border-gray-200/50 pt-1.5 w-full">${cData.memo}</div>` : '';
-                            schedHtml += `<div class="text-[10px] px-2 py-1.5 rounded border flex flex-col cursor-pointer transition hover:shadow-sm ${colorClass}" onclick="event.stopPropagation(); window.openWeeklyPlanModal('${dStr}', '${p.id}', '${p.name}')">
+                            let memoHtml = (cData.memo && (cData.cls || cData.sub)) ? `<div class="opacity-80 text-[10px] mt-1.5 whitespace-pre-wrap break-words border-t border-gray-200/50 pt-1.5 w-full">${escapeHtml(cData.memo)}</div>` : '';
+                            schedHtml += `<div class="text-[10px] px-2 py-1.5 rounded border flex flex-col cursor-pointer transition hover:shadow-sm ${colorClass}" onclick="event.stopPropagation(); window.openWeeklyPlanModal('${jsArg(dStr)}', '${jsArg(p.id)}', '${jsArg(p.name)}')">
                                 <div class="flex items-start gap-1.5 w-full">
-                                    <span class="font-bold w-auto min-w-[2.5rem] whitespace-nowrap shrink-0 opacity-80 mt-0.5">${p.name}</span>
+                                    <span class="font-bold w-auto min-w-[2.5rem] whitespace-nowrap shrink-0 opacity-80 mt-0.5">${escapeHtml(p.name)}</span>
                                     <span class="font-bold break-words flex-1">${titleHtml}</span>
                                 </div>
                                 ${memoHtml}
@@ -5036,7 +5505,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                     events = events.concat(getSpecialClassesAsEvents(dateKey));
                     events.forEach(ev => {
                         const sDate = ev.start ? ev.start.split('T')[0] : dateKey;
-                        const eDate = ev.end ? ev.end.split('T')[0] : sDate;
+                        const eDate = getEventEndDate(ev, sDate);
                         if (dStr >= sDate && dStr <= eDate) eventsForDay.push({ ...ev, originalDateKey: dateKey });
                     });
                 }
@@ -5052,28 +5521,28 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                         label = `${sD.getMonth()+1}/${sD.getDate()}〜${eD.getMonth()+1}/${eD.getDate()}`; isMultiDay = true;
                     } else { label = ev.isAllDay ? "終日" : (ev.start ? ev.start.split('T').pop().substring(0, 5) : ""); }
                     let badgeClass = isMultiDay ? `bg-transparent border-0 border-b-2 ${getMultiDayColorClass(ev.category)} hover:bg-gray-50` : `${getEventColorClass(ev.category)} border shadow-sm hover:brightness-95`;
-                    const memoPreview = ev.memo ? `<div class="text-[9px] opacity-70 mt-1 whitespace-pre-wrap break-words border-t border-black/10 pt-1 w-full">${ev.memo}</div>` : '';
-                    const locHtml = ev.location ? `<span class="text-[9px] opacity-75 shrink-0 ml-auto pl-2 font-normal flex items-center gap-0.5 max-w-[40%] truncate"><i class="fas fa-map-marker-alt text-[8px]"></i>${ev.location}</span>` : '';
-                    schedHtml += `<div class="text-[10px] ${badgeClass} px-2 py-1.5 rounded flex flex-col cursor-pointer transition hover:shadow-sm" onclick="event.stopPropagation(); window.openEditMenu('${ev.originalDateKey || dStr}', 'schedule', '${ev.id}')">
+                    const memoPreview = ev.memo ? `<div class="text-[9px] opacity-70 mt-1 whitespace-pre-wrap break-words border-t border-black/10 pt-1 w-full">${escapeHtml(ev.memo)}</div>` : '';
+                    const locHtml = ev.location ? `<span class="text-[9px] opacity-75 shrink-0 ml-auto pl-2 font-normal flex items-center gap-0.5 max-w-[40%] truncate"><i class="fas fa-map-marker-alt text-[8px]"></i>${escapeHtml(ev.location)}</span>` : '';
+                    schedHtml += `<div class="text-[10px] ${badgeClass} px-2 py-1.5 rounded flex flex-col cursor-pointer transition hover:shadow-sm" onclick="event.stopPropagation(); window.openEditMenu('${jsArg(ev.originalDateKey || dStr)}', 'schedule', '${jsArg(ev.id)}')">
                         <div class="flex items-start gap-1.5 w-full">
-                            <span class="font-bold w-auto min-w-[2.5rem] whitespace-nowrap shrink-0 opacity-70 mt-0.5">${label}</span>
-                            <span class="break-words font-bold flex-1 min-w-0">${ev.title}</span>
+                            <span class="font-bold w-auto min-w-[2.5rem] whitespace-nowrap shrink-0 opacity-70 mt-0.5">${escapeHtml(label)}</span>
+                            <span class="break-words font-bold flex-1 min-w-0">${escapeHtml(ev.title)}</span>
                             ${locHtml}
                         </div>
                         ${memoPreview}
                     </div>`;
                 });
 
-                if (data.reminders) {
-                    data.reminders.forEach(t => { 
+                if (tasksByDate[dStr]) {
+                    tasksByDate[dStr].forEach(t => { 
                         if (window.shouldSkipEvent('task', t.category)) return;
                         const icon = t.completed ? '<i class="fas fa-check-circle text-blue-500"></i>' : '<i class="far fa-square text-gray-300"></i>'; 
                         const style = t.completed ? 'text-gray-400 line-through opacity-70' : 'text-[#4a5f73]'; 
-                        const taskMemoHtml = t.memo ? `<div class="text-[9px] opacity-70 mt-1 whitespace-pre-wrap break-words border-t border-gray-200 pt-1 w-full ml-5">${t.memo}</div>` : '';
-                        taskHtml += `<div class="text-[10px] flex flex-col px-2 py-1.5 ${style} cursor-pointer bg-gray-50 hover:bg-gray-100 border border-gray-100 rounded transition hover:shadow-sm" onclick="event.stopPropagation(); window.openEditMenu('${dStr}', 'task', '${t.id}')">
+                        const taskMemoHtml = t.memo ? `<div class="text-[9px] opacity-70 mt-1 whitespace-pre-wrap break-words border-t border-gray-200 pt-1 w-full ml-5">${escapeHtml(t.memo)}</div>` : '';
+                        taskHtml += `<div class="text-[10px] flex flex-col px-2 py-1.5 ${style} cursor-pointer bg-gray-50 hover:bg-gray-100 border border-gray-100 rounded transition hover:shadow-sm" onclick="event.stopPropagation(); window.openEditMenu('${jsArg(t.originalDateKey)}', 'task', '${jsArg(t.id)}')">
                             <div class="flex items-start gap-1.5 w-full">
-                                <div class="shrink-0 cursor-pointer flex items-center justify-center mt-0.5" onclick="event.stopPropagation(); window.toggleTaskGlobal('${dStr}', '${t.id}', ${!t.completed})">${icon}</div>
-                                <span class="break-words flex-1 font-bold">${t.title}</span>
+                                <div class="shrink-0 cursor-pointer flex items-center justify-center mt-0.5" onclick="event.stopPropagation(); window.toggleTaskGlobal('${jsArg(t.originalDateKey)}', '${jsArg(t.id)}', ${!t.completed})">${icon}</div>
+                                <span class="break-words flex-1 font-bold">${escapeHtml(t.title)}</span>
                             </div>
                             ${taskMemoHtml}
                         </div>`; 
@@ -5087,10 +5556,10 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 const isSunOrHoli = dObj.getDay() === 0 || !!holiName;
                 const isSat = dObj.getDay() === 6;
                 const textColor = isSunOrHoli ? 'text-red-500' : (isSat ? 'text-blue-500' : 'text-gray-700');
-                html += `<div id="agenda-date-${dStr}" class="${(isSunOrHoli || isSat) ? 'bg-indigo-50/50' : 'bg-white'} p-2.5 border-b border-gray-200">
+                html += `<div id="agenda-date-${escapeHtml(dStr)}" class="${(isSunOrHoli || isSat) ? 'bg-indigo-50/50' : 'bg-white'} p-2.5 border-b border-gray-200">
                     <div class="flex items-center justify-between mb-2 border-b border-gray-100 pb-1.5">
-                        <div class="text-sm font-bold ${textColor}">${dObj.getFullYear()}年 ${dObj.getMonth()+1}月${dObj.getDate()}日 <span class="text-[10px] font-normal">(${DAYS_STR[dObj.getDay()]})</span>${holiName ? `<span class="ml-2 text-[10px] text-red-500 bg-red-50 px-1.5 py-0.5 rounded border border-red-100">${holiName}</span>` : ''}</div>
-                        <button onclick="window.openAddMenu('${dStr}')" class="text-blue-500 p-1 hover:bg-blue-50 rounded transition flex items-center justify-center"><i class="fas fa-plus text-sm"></i></button>
+                        <div class="text-sm font-bold ${textColor}">${dObj.getFullYear()}年 ${dObj.getMonth()+1}月${dObj.getDate()}日 <span class="text-[10px] font-normal">(${DAYS_STR[dObj.getDay()]})</span>${holiName ? `<span class="ml-2 text-[10px] text-red-500 bg-red-50 px-1.5 py-0.5 rounded border border-red-100">${escapeHtml(holiName)}</span>` : ''}</div>
+                        <button onclick="window.openAddMenu('${jsArg(dStr)}')" class="text-blue-500 p-1 hover:bg-blue-50 rounded transition flex items-center justify-center"><i class="fas fa-plus text-sm"></i></button>
                     </div>
                     <div class="flex flex-col sm:flex-row gap-2.5"><div class="flex-1 space-y-1"><div class="text-[9px] font-bold text-gray-400 mb-0.5 flex items-center gap-1 border-b border-gray-100 pb-0.5"><i class="far fa-calendar-alt"></i> 予定・授業</div>${schedHtml || '<div class="text-[9px] text-gray-400 p-0.5">予定なし</div>'}</div><div class="w-px bg-gray-100 hidden sm:block"></div><div class="flex-1 space-y-1"><div class="text-[9px] font-bold text-gray-400 mb-0.5 flex items-center gap-1 border-b border-gray-100 pb-0.5"><i class="fas fa-check-square"></i> タスク</div>${taskHtml || '<div class="text-[9px] text-gray-400 p-0.5">タスクなし</div>'}</div></div></div>`;
             });
@@ -5112,7 +5581,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             else {
                 incompleteTasks.forEach(t => {
                     const isOverdue = t.taskDate < todayStr;
-                    incompleteHtml += `<div class="text-[10px] flex items-start gap-1.5 px-1.5 py-1.5 bg-white border ${isOverdue ? 'border-red-200 shadow-sm' : 'border-gray-200'} rounded cursor-pointer hover:bg-gray-50 transition" onclick="event.stopPropagation(); window.openEditMenu('${t.originalDateKey}', 'task', '${t.id}')"><div class="mt-px shrink-0 cursor-pointer flex items-center justify-center" onclick="event.stopPropagation(); window.toggleTaskGlobal('${t.originalDateKey}', '${t.id}', true)"><i class="far fa-square text-gray-400 hover:text-blue-500 transition text-sm"></i></div><div class="flex flex-col flex-1 min-w-0"><div class="flex items-center gap-1 w-full"><span class="font-bold text-[#4a5f73] truncate">${t.title}</span>${isOverdue ? `<span class="text-[8px] bg-red-100 text-red-700 px-1 py-0.5 rounded ml-auto shrink-0 font-bold border border-red-200">超過</span>` : `<span class="text-[8px] bg-yellow-100 text-yellow-700 px-1 py-0.5 rounded ml-auto shrink-0 font-bold border border-yellow-200">本日</span>`}</div>${t.memo ? `<div class="text-[9px] text-gray-500 truncate mt-0.5">${t.memo}</div>` : ''}<div class="text-[8px] text-gray-400 mt-0.5">${t.taskDate}</div></div></div>`;
+                    incompleteHtml += `<div class="text-[10px] flex items-start gap-1.5 px-1.5 py-1.5 bg-white border ${isOverdue ? 'border-red-200 shadow-sm' : 'border-gray-200'} rounded cursor-pointer hover:bg-gray-50 transition" onclick="event.stopPropagation(); window.openEditMenu('${jsArg(t.originalDateKey)}', 'task', '${jsArg(t.id)}')"><div class="mt-px shrink-0 cursor-pointer flex items-center justify-center" onclick="event.stopPropagation(); window.toggleTaskGlobal('${jsArg(t.originalDateKey)}', '${jsArg(t.id)}', true)"><i class="far fa-square text-gray-400 hover:text-blue-500 transition text-sm"></i></div><div class="flex flex-col flex-1 min-w-0"><div class="flex items-center gap-1 w-full"><span class="font-bold text-[#4a5f73] truncate">${escapeHtml(t.title)}</span>${isOverdue ? `<span class="text-[8px] bg-red-100 text-red-700 px-1 py-0.5 rounded ml-auto shrink-0 font-bold border border-red-200">超過</span>` : `<span class="text-[8px] bg-yellow-100 text-yellow-700 px-1 py-0.5 rounded ml-auto shrink-0 font-bold border border-yellow-200">本日</span>`}</div>${t.memo ? `<div class="text-[9px] text-gray-500 truncate mt-0.5">${escapeHtml(t.memo)}</div>` : ''}<div class="text-[8px] text-gray-400 mt-0.5">${escapeHtml(t.taskDate)}</div></div></div>`;
                 });
             }
             document.getElementById('agenda-incomplete-tasks').innerHTML = incompleteHtml;
@@ -5214,6 +5683,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 const ttPeriods = globalSettings.timetables[ttType].periods.filter(p => p.id !== 'p_allday' && !p.isAllDay);
                 const lessonCount = allPlanners[dStr].lessonCount !== undefined ? allPlanners[dStr].lessonCount : ttPeriods.length;
                 const baseTt = getBaseTimetableForDate(dObj);
+                let isDayChanged = false;
 
                 ttPeriods.slice(0, lessonCount).forEach((p, pIdx) => {
                     const cData = allPlanners[dStr].classes[p.id];
@@ -5234,13 +5704,15 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                                 sourcePeriod: pIdx + 1,
                                 disabled: false
                             };
-                            isChanged = true;
+                            isDayChanged = true;
                         }
                     }
                 });
                 
-                if (isChanged) {
-                    window.setPlannerUpdated(dStr);
+                if (isDayChanged) {
+                    // 自動入力なので時刻は最小限だけ進め、他の端末で人が行った変更を優先する
+                    allPlanners[dStr].updatedAt = (allPlanners[dStr].updatedAt || 0) + 1;
+                    isChanged = true;
                 }
             }
 
@@ -5280,7 +5752,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                         <span class="text-xs sm:text-sm font-bold ${color}">${day.getDate()}</span>
                         <span class="text-[9px] sm:text-[10px] font-bold ${color}">(${DAYS_STR[day.getDay()]})</span>
                     </div>
-                    ${holiName ? `<div class="text-[7px] text-red-500 truncate mt-0.5 font-normal">${holiName}</div>` : ''}
+                    ${holiName ? `<div class="text-[7px] text-red-500 truncate mt-0.5 font-normal">${escapeHtml(holiName)}</div>` : ''}
                 </th>`;
             });
             html += '</tr><tr class="h-5"><th class="border-b border-r border-gray-300 p-0.5 text-center text-[9px] sm:text-[10px] font-bold text-gray-600 bg-gray-50 sticky-col z-40">日課</th>';
@@ -5294,28 +5766,29 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 let optionsHtml = '';
                 ttOrder.forEach(k => {
                     if (globalSettings.timetables[k]) {
-                        optionsHtml += `<option value="${k}" ${ttType === k ? 'selected' : ''}>${globalSettings.timetables[k].name}</option>`;
+                        optionsHtml += `<option value="${escapeHtml(k)}" ${ttType === k ? 'selected' : ''}>${escapeHtml(globalSettings.timetables[k].name)}</option>`;
                     }
                 });
                 Object.keys(globalSettings.timetables).forEach(k => {
                     if (!ttOrder.includes(k)) {
-                        optionsHtml += `<option value="${k}" ${ttType === k ? 'selected' : ''}>${globalSettings.timetables[k].name}</option>`;
+                        optionsHtml += `<option value="${escapeHtml(k)}" ${ttType === k ? 'selected' : ''}>${escapeHtml(globalSettings.timetables[k].name)}</option>`;
                     }
                 });
                 optionsHtml += `<option value="none" ${ttType === 'none' ? 'selected' : ''}>休日</option>`;
 
             // セルの背景も不透明にする（スクロール時に透けないようにするため）
-                html += `<td class="border-b border-r border-gray-200 p-0.5 text-center bg-gray-50"><select id="wp-tt-${dStr}" class="w-full ${selectBgClass} border rounded p-0 text-[8px] sm:text-[10px] outline-none font-bold cursor-pointer focus:border-[#4a5f73] transition-colors" onchange="window.updateWeeklyPlanPeriods('${dStr}')">${optionsHtml}</select></td>`;
+                html += `<td class="border-b border-r border-gray-200 p-0.5 text-center bg-gray-50"><select id="wp-tt-${escapeHtml(dStr)}" class="w-full ${selectBgClass} border rounded p-0 text-[8px] sm:text-[10px] outline-none font-bold cursor-pointer focus:border-[#4a5f73] transition-colors" onchange="window.updateWeeklyPlanPeriods('${jsArg(dStr)}')">${optionsHtml}</select></td>`;
             });
             html += '</tr><tr class="h-5"><th class="border-b border-r border-gray-300 p-0.5 text-center text-[9px] sm:text-[10px] font-bold text-gray-600 bg-gray-50 sticky-col z-40">授業数</th>';
             
             workDays.forEach(day => {
                 const dStr = getFormatDateStr(day); const data = allPlanners[dStr] || {}; const ttType = getTtType(dStr);
                 let maxLessons = 0; if (ttType !== 'none' && globalSettings.timetables[ttType]) maxLessons = globalSettings.timetables[ttType].periods.filter(p=>p.id!=='p_allday'&&!p.isAllDay).length;
-                const lessonCount = data.lessonCount !== undefined ? data.lessonCount : maxLessons;
+                // 日課のコマ数より多い授業数が保存されていたら、コマ数に合わせる
+                const lessonCount = data.lessonCount !== undefined ? Math.min(data.lessonCount, maxLessons) : maxLessons;
                 // セルの背景も不透明にする
-                html += `<td class="border-b border-r border-gray-200 p-0.5 text-center bg-gray-50"><select id="wp-lc-${dStr}" class="w-full bg-white border border-gray-300 rounded p-0 text-[8px] sm:text-[10px] outline-none font-bold text-[#4a5f73] cursor-pointer focus:border-[#4a5f73]" onchange="window.saveWeeklyPlan(false)">                    <option value="0" ${lessonCount === 0 ? 'selected' : ''}>0時間</option>
-                    ${[1,2,3,4,5,6,7,8].slice(0, maxLessons).map(n => `<option value="${n}" ${lessonCount === n ? 'selected' : ''}>${n}時間</option>`).join('')}
+                html += `<td class="border-b border-r border-gray-200 p-0.5 text-center bg-gray-50"><select id="wp-lc-${escapeHtml(dStr)}" class="w-full bg-white border border-gray-300 rounded p-0 text-[8px] sm:text-[10px] outline-none font-bold text-[#4a5f73] cursor-pointer focus:border-[#4a5f73]" onchange="window.saveWeeklyPlan(false)">                    <option value="0" ${lessonCount === 0 ? 'selected' : ''}>0時間</option>
+                    ${Array.from({ length: maxLessons }, (_, i) => i + 1).map(n => `<option value="${n}" ${lessonCount === n ? 'selected' : ''}>${n}時間</option>`).join('')}
                 </select></td>`;
             });
             html += '</tr></thead><tbody>';
@@ -5367,8 +5840,8 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                                 borderClass = customClass.split(' ').find(c => c.startsWith('border-')) || "border-gray-200 shadow-sm";
                                 
                                 let contentHtml = "";
-                                if (title) contentHtml += `<div class="font-bold whitespace-normal break-words w-full px-1 leading-tight ${textColor}">${title}</div>`;
-                                if (memo) contentHtml += `<div class="text-[7px] sm:text-[10px] font-normal opacity-80 truncate px-0.5 w-full mt-0.5 leading-tight ${textColor}"><i class="fas fa-sticky-note mr-0.5 opacity-50"></i>${memo}</div>`;
+                                if (title) contentHtml += `<div class="font-bold whitespace-normal break-words w-full px-1 leading-tight ${textColor}">${escapeHtml(title)}</div>`;
+                                if (memo) contentHtml += `<div class="text-[7px] sm:text-[10px] font-normal opacity-80 truncate px-0.5 w-full mt-0.5 leading-tight ${textColor}"><i class="fas fa-sticky-note mr-0.5 opacity-50"></i>${escapeHtml(memo)}</div>`;
                                 
                                 btnContent = `<div class="text-[9px] sm:text-[10px] flex flex-col justify-center items-center w-full h-full p-0.5 whitespace-normal">${contentHtml}</div>`;
                             } else {
@@ -5376,8 +5849,8 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                                 borderClass = "border border-yellow-200 shadow-sm";
                                 
                                 let contentHtml = "";
-                                if (title) contentHtml += `<div class="font-bold whitespace-normal break-words w-full px-1 leading-tight">${title}</div>`;
-                                if (memo) contentHtml += `<div class="text-[7px] sm:text-[10px] font-normal text-gray-600 truncate px-0.5 w-full mt-0.5 leading-tight"><i class="fas fa-sticky-note mr-0.5 opacity-50"></i>${memo}</div>`;
+                                if (title) contentHtml += `<div class="font-bold whitespace-normal break-words w-full px-1 leading-tight">${escapeHtml(title)}</div>`;
+                                if (memo) contentHtml += `<div class="text-[7px] sm:text-[10px] font-normal text-gray-600 truncate px-0.5 w-full mt-0.5 leading-tight"><i class="fas fa-sticky-note mr-0.5 opacity-50"></i>${escapeHtml(memo)}</div>`;
                                 
                                 btnContent = `<div class="text-[9px] sm:text-[10px] flex flex-col justify-center items-center w-full h-full p-0.5 whitespace-normal">${contentHtml}</div>`;
                             }
@@ -5386,7 +5859,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                         }
                         
                 html += `<td class="border-b border-r border-gray-200 p-[1px] text-center align-middle h-[1px]">
-                                    <button class="relative w-full h-full min-h-full rounded-sm transition flex flex-col justify-center items-center overflow-hidden ${borderClass} ${bgClass}" onclick="window.openWeeklyPlanModal('${dStr}', '${r.id}', '${r.name}')">${btnContent}</button>
+                                    <button class="relative w-full h-full min-h-full rounded-sm transition flex flex-col justify-center items-center overflow-hidden ${borderClass} ${bgClass}" onclick="window.openWeeklyPlanModal('${jsArg(dStr)}', '${r.id}', '${r.name}')">${btnContent}</button>
                                  </td>`;
                     }
                 } else {
@@ -5442,7 +5915,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
 
                         const isChanged = (sourceDay !== day.getDay()) || (sourcePeriod !== (pIdx + 1));
                         const labelColorClass = isChanged ? "bg-orange-100 text-orange-800 border-orange-300" : "bg-white text-[#4a5f73] border-gray-200";
-                        const labelHtml = `<div class="absolute top-0 left-0 px-1 py-0.5 text-[8px] sm:text-[10px] font-bold rounded-br border-r border-b ${labelColorClass} z-10 leading-none">${DAYS_STR[sourceDay]}${sourcePeriod}</div>`;
+                        const labelHtml = `<div class="absolute top-0 left-0 px-1 py-0.5 text-[8px] sm:text-[10px] font-bold rounded-br border-r border-b ${labelColorClass} z-10 leading-none">${DAYS_STR[sourceDay]}${escapeHtml(sourcePeriod)}</div>`;
 
                         if (isExcluded) {
                             btnContent = labelHtml; borderClass = "border border-dashed border-gray-300";
@@ -5455,10 +5928,10 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                             
                             if (isSelfStudy) {
                                 memoAndTaskHtml += `<div class="text-[7px] sm:text-[8px] font-bold text-yellow-800 bg-yellow-100 border border-yellow-300 rounded px-1 w-full mt-1 truncate leading-tight box-border"><i class="fas fa-forward mr-0.5"></i>スキップ</div>`;
-                            } else if (unitPlanTask) {                                memoAndTaskHtml += `<div class="text-[7px] sm:text-[10px] font-normal text-blue-800 bg-blue-50 border border-blue-200 rounded px-1 w-full mt-1 truncate leading-tight box-border"><i class="fas fa-bullseye mr-0.5"></i>第${uIdxForTask}時: ${unitPlanTask}</div>`;
+                            } else if (unitPlanTask) {                                memoAndTaskHtml += `<div class="text-[7px] sm:text-[10px] font-normal text-blue-800 bg-blue-50 border border-blue-200 rounded px-1 w-full mt-1 truncate leading-tight box-border"><i class="fas fa-bullseye mr-0.5"></i>第${uIdxForTask}時: ${escapeHtml(unitPlanTask)}</div>`;
                             }
                             if (displayMemo) {
-                                memoAndTaskHtml += `<div class="text-[7px] sm:text-[10px] font-normal text-gray-600 truncate px-0.5 w-full mt-1 leading-tight"><i class="fas fa-sticky-note mr-0.5 opacity-50"></i>メモ: ${displayMemo}</div>`;
+                                memoAndTaskHtml += `<div class="text-[7px] sm:text-[10px] font-normal text-gray-600 truncate px-0.5 w-full mt-1 leading-tight"><i class="fas fa-sticky-note mr-0.5 opacity-50"></i>メモ: ${escapeHtml(displayMemo)}</div>`;
                             }
 
                             let mainContent = '', techCountHtml = '';
@@ -5467,16 +5940,16 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                                 mainContent = `
                                     <div class="flex flex-row w-full h-full p-1">
                                         <div class="flex flex-col w-[40%] shrink-0 items-center justify-center pr-1 border-r border-gray-200/50">
-                                            <div class="font-bold text-[9px] sm:text-sm ${textColor} w-full text-center truncate leading-tight">${displayCls}</div>
-                                            <div class="font-bold text-[9px] sm:text-sm ${textColor} w-full text-center whitespace-normal break-words leading-tight">${displaySub}</div>
+                                            <div class="font-bold text-[9px] sm:text-sm ${textColor} w-full text-center truncate leading-tight">${escapeHtml(displayCls)}</div>
+                                            <div class="font-bold text-[9px] sm:text-sm ${textColor} w-full text-center whitespace-normal break-words leading-tight">${escapeHtml(displaySub)}</div>
                                         </div>
                                         <div class="flex flex-col w-[60%] pl-1 min-w-0 justify-between">
                                             <div class="w-full">
                                                 ${isSelfStudy ? `<div class="text-[7px] sm:text-[8px] font-bold text-yellow-800 bg-yellow-100 border border-yellow-300 rounded px-1 w-full truncate leading-tight box-border text-left"><i class="fas fa-forward mr-0.5"></i>スキップ</div>` : ''}
-                                                ${unitPlanTask && !isSelfStudy ? `<div class="text-[7px] sm:text-[10px] font-normal text-blue-800 bg-blue-50 border border-blue-200 rounded px-1 w-full truncate leading-tight box-border text-left" title="第${uIdxForTask}時: ${unitPlanTask}"><i class="fas fa-bullseye mr-0.5"></i>第${uIdxForTask}時: ${unitPlanTask}</div>` : ''}
+                                                ${unitPlanTask && !isSelfStudy ? `<div class="text-[7px] sm:text-[10px] font-normal text-blue-800 bg-blue-50 border border-blue-200 rounded px-1 w-full truncate leading-tight box-border text-left" title="第${uIdxForTask}時: ${escapeHtml(unitPlanTask)}"><i class="fas fa-bullseye mr-0.5"></i>第${uIdxForTask}時: ${escapeHtml(unitPlanTask)}</div>` : ''}
                                             </div>
                                             <div class="w-full mt-auto">
-                                                ${displayMemo ? `<div class="text-[7px] sm:text-[10px] font-normal text-gray-600 truncate w-full leading-tight text-left"><i class="fas fa-sticky-note mr-0.5 opacity-50"></i>${displayMemo}</div>` : ''}
+                                                ${displayMemo ? `<div class="text-[7px] sm:text-[10px] font-normal text-gray-600 truncate w-full leading-tight text-left"><i class="fas fa-sticky-note mr-0.5 opacity-50"></i>${escapeHtml(displayMemo)}</div>` : ''}
                                             </div>
                                         </div>
                                     </div>`;
@@ -5486,7 +5959,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                                     techCountHtml = `<div class="absolute top-0 right-0 px-1 py-0.5 text-[8px] sm:text-[10px] font-bold text-blue-600 bg-blue-50/90 rounded-bl border-b border-l border-blue-100 shadow-sm z-10 leading-none">${currentCount}/${denominator}</div>`;
                                 }
                             } else if (displayMemo) {
-                                mainContent = `<div class="font-bold text-[9px] sm:text-sm ${textColor} px-1 w-full leading-tight whitespace-normal break-words text-left">${displayMemo}</div>`;
+                                mainContent = `<div class="font-bold text-[9px] sm:text-sm ${textColor} px-1 w-full leading-tight whitespace-normal break-words text-left">${escapeHtml(displayMemo)}</div>`;
                             } else { 
                                 mainContent = `<div class="text-[9px] text-gray-400 font-bold opacity-70 flex items-center justify-center w-full h-full">未設定</div>`; 
                             }
@@ -5496,7 +5969,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                         } else { btnContent = labelHtml; borderClass = "border border-gray-200"; }
 
             html += `<td class="border-b border-r border-gray-200 p-[1px] text-center align-middle h-[1px]">
-                                    <button class="relative w-full h-full min-h-full rounded-sm transition flex flex-col justify-center items-center overflow-hidden ${borderClass} ${bgClass}" onclick="window.openWeeklyPlanModal('${dStr}', '${p.id}', '${p.name}')">${btnContent}</button>
+                                    <button class="relative w-full h-full min-h-full rounded-sm transition flex flex-col justify-center items-center overflow-hidden ${borderClass} ${bgClass}" onclick="window.openWeeklyPlanModal('${jsArg(dStr)}', '${jsArg(p.id)}', '${jsArg(p.name)}')">${btnContent}</button>
                                  </td>`;
                     }
                 }
@@ -5547,12 +6020,10 @@ window.handleCellClick = function(viewType, dateStr, hour) {
         };
 
         window.updateWeeklyPlanPeriods = (dStr) => {
-            const select = document.getElementById(`wp-tt-${dStr}`);
-            if (!allPlanners[dStr]) allPlanners[dStr] = { classes: {}, reminders: [], events: [] };
-            allPlanners[dStr].timetableType = select.value;
-            if (select.value === 'none') { allPlanners[dStr].lessonCount = 0; } 
-            else if (globalSettings.timetables[select.value]) { allPlanners[dStr].lessonCount = globalSettings.timetables[select.value].periods.filter(p=>p.id!=='p_allday'&&!p.isAllDay).length; }
-            window.setPlannerUpdated(dStr);
+            // 授業数の欄を新しい日課のコマ数に合わせてから保存する（保存処理は画面の欄の値を使うため）
+            const timetable = globalSettings.timetables[document.getElementById(`wp-tt-${dStr}`).value];
+            const lessonCount = timetable ? timetable.periods.filter(p=>p.id!=='p_allday'&&!p.isAllDay).length : 0;
+            document.getElementById(`wp-lc-${dStr}`).add(new Option(`${lessonCount}時間`, lessonCount, true, true));
             window.saveWeeklyPlan(false); 
         };
 
@@ -5571,13 +6042,10 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 
                 if (allPlanners[dStr].timetableType !== ttSelect.value || allPlanners[dStr].lessonCount !== lessonCount) {
                     allPlanners[dStr].timetableType = ttSelect.value; allPlanners[dStr].lessonCount = lessonCount;
+                    window.setPlannerUpdated(dStr);
                     isChanged = true;
                 }
                 if (!allPlanners[dStr].classes) allPlanners[dStr].classes = {};
-                
-                if (isChanged) {
-                    window.setPlannerUpdated(dStr);
-                }
             }
             const autoApplied = window.autoApplyBaseTimetableToWeek();
             if (isChanged || autoApplied) {
@@ -5601,7 +6069,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             
             let html = '';
             classes.forEach(c => {
-                html += `<button onclick="window.selectWpModalSuggestCls('${c}')" class="px-2 py-0.5 bg-blue-50 text-blue-600 border border-blue-200 rounded text-[10px] font-bold hover:bg-blue-100 transition">${c}</button>`;
+                html += `<button onclick="window.selectWpModalSuggestCls('${jsArg(c)}')" class="px-2 py-0.5 bg-blue-50 text-blue-600 border border-blue-200 rounded text-[10px] font-bold hover:bg-blue-100 transition">${escapeHtml(c)}</button>`;
             });
             suggestContainer.innerHTML = html;
             suggestContainer.classList.remove('hidden');
@@ -5654,10 +6122,8 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             const currentCount = calculateCumulativeHoursForUnitPlan(grade, sub, wpModalTarget.targetDateStr);
             
             let targetIdx = null;
-            const existingData = allPlanners[wpModalTarget.targetDateStr]?.classes?.[wpModalTarget.targetPeriodId];
-            if (existingData && existingData.unitPlanIdx !== undefined && existingData.unitPlanIdx !== "") {
-                targetIdx = parseInt(existingData.unitPlanIdx);
-            }
+            const selectedIdx = parseInt(wpModalTarget.unitPlanIdx);
+            if (!isNaN(selectedIdx)) targetIdx = selectedIdx;
 
             // 重複判定用：既存の予定から各idxの使われている日付を収集
             const idxUsage = {}; 
@@ -5666,6 +6132,8 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 const data = allPlanners[dateKey] || {};
                 if (data.classes) {
                     for (const pId in data.classes) {
+                        // 編集中の授業は選択が未確定なので、使用済みの集計から除く
+                        if (dateKey === wpModalTarget.targetDateStr && pId === wpModalTarget.targetPeriodId) continue;
                         const cData = data.classes[pId];
                         if (cData && !cData.disabled && !cData.isCut && !cData.isSelfStudy) {
                             if (String(cData.cls).trim() === cls && String(cData.sub).trim() === sub) {
@@ -5721,9 +6189,9 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 // 選択中のものを再度クリックした場合は解除（null）にする
                 const onClickArg = isSelected ? 'null' : idx;
                 
-                html += `<button onclick="window.selectUnitPlanOption(${onClickArg})" class="flex flex-col items-center justify-center p-1.5 rounded border transition ${btnClass} min-h-[3rem] h-auto relative group" title="${p.task || ''}">
-                            <span class="text-[9px] font-bold mb-0.5 shrink-0">第${p.hour}回</span>
-                            <span class="text-[8px] leading-tight text-center w-full whitespace-normal break-words px-0.5 ${isSelected ? 'text-blue-100' : (isFinished || isScheduledFuture || isDuplicated ? 'opacity-90' : 'text-gray-600')}">${taskText}</span>
+                html += `<button onclick="window.selectUnitPlanOption(${onClickArg})" class="flex flex-col items-center justify-center p-1.5 rounded border transition ${btnClass} min-h-[3rem] h-auto relative group" title="${escapeHtml(p.task || '')}">
+                            <span class="text-[9px] font-bold mb-0.5 shrink-0">第${escapeHtml(p.hour)}回</span>
+                            <span class="text-[8px] leading-tight text-center w-full whitespace-normal break-words px-0.5 ${isSelected ? 'text-blue-100' : (isFinished || isScheduledFuture || isDuplicated ? 'opacity-90' : 'text-gray-600')}">${escapeHtml(taskText)}</span>
                          </button>`;
             });
 
@@ -5731,26 +6199,9 @@ window.handleCellClick = function(viewType, dateStr, hour) {
         };
 
         window.selectUnitPlanOption = (idx) => {
-            // 選択されたインデックスを一時的に保持するための隠しフィールドを作成/更新
-            let hiddenInput = document.getElementById('wp-modal-unit-plan-selected-idx');
-            if (!hiddenInput) {
-                hiddenInput = document.createElement('input');
-                hiddenInput.type = 'hidden';
-                hiddenInput.id = 'wp-modal-unit-plan-selected-idx';
-                document.getElementById('wp-modal-unit-plan-area').appendChild(hiddenInput);
-            }
-            hiddenInput.value = idx !== null ? idx : '';
-            
-            // 現在の対象データオブジェクトを更新して再描画
-            if (wpModalTarget && wpModalTarget.targetDateStr && wpModalTarget.targetPeriodId) {
-                 if (!allPlanners[wpModalTarget.targetDateStr]) allPlanners[wpModalTarget.targetDateStr] = { classes: {}, reminders: [], events: [] };
-                 if (!allPlanners[wpModalTarget.targetDateStr].classes) allPlanners[wpModalTarget.targetDateStr].classes = {};
-                 if (!allPlanners[wpModalTarget.targetDateStr].classes[wpModalTarget.targetPeriodId]) {
-                     allPlanners[wpModalTarget.targetDateStr].classes[wpModalTarget.targetPeriodId] = {};
-                 }
-                 allPlanners[wpModalTarget.targetDateStr].classes[wpModalTarget.targetPeriodId].unitPlanIdx = idx !== null ? idx.toString() : "";
-            }
-            
+            // 選択は編集中の授業にだけ保持し、「保存」を押したときに反映する
+            wpModalTarget.unitPlanIdx = idx !== null ? idx.toString() : "";
+
             window.updateWpModalUnitPlanOptions();
         };
         window.renderWpModalButtons = () => {
@@ -5812,10 +6263,10 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             const origPeriod = parseInt(wpModalTarget.targetPeriodName.replace(/[^0-9]/g, '')) || 1;
             
             if (wpSelectedDay === origDay && wpSelectedPeriod === origPeriod) {
-                statusEl.innerHTML = `<i class="fas fa-info-circle mr-1"></i> 通常の授業（${dName}曜${wpSelectedPeriod}限）`;
+                statusEl.innerHTML = `<i class="fas fa-info-circle mr-1"></i> 通常の授業（${dName}曜${escapeHtml(wpSelectedPeriod)}限）`;
                 statusEl.className = "bg-gray-50 rounded text-center p-1.5 text-xs font-bold text-[#4a5f73] border border-gray-200 shadow-sm transition-all";
             } else {
-                statusEl.innerHTML = `<i class="fas fa-exchange-alt mr-1"></i> 時間割変更：${dName}曜${wpSelectedPeriod}限の授業を行います`;
+                statusEl.innerHTML = `<i class="fas fa-exchange-alt mr-1"></i> 時間割変更：${dName}曜${escapeHtml(wpSelectedPeriod)}限の授業を行います`;
                 statusEl.className = "bg-orange-50 rounded text-center p-1.5 text-xs font-bold text-orange-700 border border-orange-200 shadow-sm transition-all";
             }
         };
@@ -5841,13 +6292,8 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 const cls = document.getElementById('wp-modal-cls').value.trim();
                 const sub = document.getElementById('wp-modal-sub').value.trim();
                 
-                // プルダウンではなく、新しく追加した隠しフィールドから値を取得
-                const hiddenInput = document.getElementById('wp-modal-unit-plan-selected-idx');
-                const unitPlanIdx = hiddenInput ? hiddenInput.value : "";
-                
-                const oldClassData = allPlanners[targetDateStr].classes[targetPeriodId];
-                const oldUnitPlanIdx = oldClassData ? oldClassData.unitPlanIdx : null;
-                
+                const unitPlanIdx = String(wpModalTarget.unitPlanIdx ?? "");
+
                 allPlanners[targetDateStr].classes[targetPeriodId] = {
                     cls: cls,
                     sub: sub,
@@ -5858,48 +6304,6 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                     disabled: false,
                     isSelfStudy: false
                 };
-
-                if (oldUnitPlanIdx !== null && oldUnitPlanIdx !== undefined && unitPlanIdx !== undefined && unitPlanIdx !== null) {
-                    const oldIdx = parseInt(oldUnitPlanIdx);
-                    const newIdx = parseInt(unitPlanIdx);
-                    
-                    if (oldIdx !== newIdx) {
-                        const shiftAmount = newIdx - oldIdx; 
-                        const targetDateObj = new Date(targetDateStr);
-                        
-                        const today = new Date();
-                        const year = today.getMonth() >= 3 ? today.getFullYear() : today.getFullYear() - 1;
-                        const endDate = new Date(year + 1, 2, 31); 
-                        
-                        let curDate = new Date(targetDateObj);
-                        curDate.setDate(curDate.getDate() + 1); 
-                        
-                        while (curDate <= endDate) {
-                            const dStr = getFormatDateStr(curDate);
-                            if (allPlanners[dStr] && allPlanners[dStr].classes) {
-                                for (const pId in allPlanners[dStr].classes) {
-                                    const cData = allPlanners[dStr].classes[pId];
-                                    if (cData && !cData.disabled && !cData.isCut && cData.cls === cls && cData.sub === sub && !cData.isSelfStudy) {
-                                        if (cData.unitPlanIdx !== undefined && cData.unitPlanIdx !== null && cData.unitPlanIdx !== "") {
-                                            const currentIdx = parseInt(cData.unitPlanIdx);
-                                            if (currentIdx > Math.min(oldIdx, newIdx)) {
-                                                 const shiftedIdx = currentIdx + shiftAmount;
-                                                 if (shiftedIdx >= 0) {
-                                                     cData.unitPlanIdx = shiftedIdx.toString();
-                                                     window.setPlannerUpdated(dStr);
-                                                 } else {
-                                                     cData.unitPlanIdx = ""; 
-                                                     window.setPlannerUpdated(dStr);
-                                                 }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            curDate.setDate(curDate.getDate() + 1);
-                        }
-                    }
-                }
 
                 // 週案簿の授業メモを単元計画の各クラスメモ欄へ同期
                 if (cls && sub) {
@@ -5915,7 +6319,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                             }
                             if ((allUnitPlans[pk].plans[resolvedIdx].classMemos[cls] || '') !== memo) {
                                 allUnitPlans[pk].plans[resolvedIdx].classMemos[cls] = memo;
-                                allUnitPlans[pk].updatedAt = Date.now();
+                                allUnitPlans[pk].updatedAt = nowStamp();
                                 safeSetItem('teacher_planner_unit_plans', JSON.stringify(allUnitPlans));
                             }
                         }
@@ -6089,9 +6493,9 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 const tt = tempSettings.timetables[key];
                 html += `<div class="border border-gray-200 rounded bg-gray-50 p-3 mb-3 relative">
                     <div class="flex justify-between items-center mb-2">
-                        <input type="text" id="set-tt-${key}-name" class="font-bold text-sm text-gray-700 bg-transparent border-b border-dashed border-gray-400 outline-none w-1/2 focus:border-[#4a5f73]" value="${tt.name}">
+                        <input type="text" id="set-tt-${escapeHtml(key)}-name" class="font-bold text-sm text-gray-700 bg-transparent border-b border-dashed border-gray-400 outline-none w-1/2 focus:border-[#4a5f73]" value="${escapeHtml(tt.name)}">
                         <div class="flex items-center gap-1">
-                            <button onclick="window.addTtPeriod('${key}')" class="text-[10px] bg-white border border-gray-300 text-gray-600 px-2 py-1 rounded hover:bg-gray-100 shadow-sm transition flex items-center gap-1"><i class="fas fa-plus text-[#4a5f73]"></i> 行を追加</button>
+                            <button onclick="window.addTtPeriod('${jsArg(key)}')" class="text-[10px] bg-white border border-gray-300 text-gray-600 px-2 py-1 rounded hover:bg-gray-100 shadow-sm transition flex items-center gap-1"><i class="fas fa-plus text-[#4a5f73]"></i> 行を追加</button>
                         </div>
                     </div>
                     <div class="space-y-1">
@@ -6104,16 +6508,16 @@ window.handleCellClick = function(viewType, dateStr, hour) {
 
                     html += `
                     <div class="flex items-center gap-1.5 bg-white p-1 border border-gray-200 rounded shadow-sm">
-                        <input type="text" id="set-tt-${key}-${idx}-name" value="${p.name || ''}" class="w-20 font-bold text-xs text-gray-700 outline-none border border-transparent focus:border-[#4a5f73] bg-gray-50 rounded px-1" placeholder="例: 1限">
-                        <input type="time" id="set-tt-${key}-${idx}-s" value="${p.s || ''}" class="w-20 text-xs outline-none bg-gray-50 border border-gray-200 rounded px-1 focus:border-[#4a5f73]">
+                        <input type="text" id="set-tt-${escapeHtml(key)}-${idx}-name" value="${escapeHtml(p.name || '')}" class="w-20 font-bold text-xs text-gray-700 outline-none border border-transparent focus:border-[#4a5f73] bg-gray-50 rounded px-1" placeholder="例: 1限">
+                        <input type="time" id="set-tt-${escapeHtml(key)}-${idx}-s" value="${escapeHtml(p.s || '')}" class="w-20 text-xs outline-none bg-gray-50 border border-gray-200 rounded px-1 focus:border-[#4a5f73]">
                         <span class="text-gray-400 text-[10px]">-</span>
-                        <input type="time" id="set-tt-${key}-${idx}-e" value="${p.e || ''}" class="w-20 text-xs outline-none bg-gray-50 border border-gray-200 rounded px-1 focus:border-[#4a5f73]">
-                        <button onclick="window.removeTtPeriod('${key}', ${idx})" class="ml-auto text-gray-300 hover:text-red-500 p-1 transition"><i class="fas fa-trash-alt text-[10px]"></i></button>
+                        <input type="time" id="set-tt-${escapeHtml(key)}-${idx}-e" value="${escapeHtml(p.e || '')}" class="w-20 text-xs outline-none bg-gray-50 border border-gray-200 rounded px-1 focus:border-[#4a5f73]">
+                        <button onclick="window.removeTtPeriod('${jsArg(key)}', ${idx})" class="ml-auto text-gray-300 hover:text-red-500 p-1 transition"><i class="fas fa-trash-alt text-[10px]"></i></button>
                     </div>`;
                 });
                 
                 if (key !== 'normal') {
-                    html += `<button onclick="window.removeTimetable('${key}')" class="absolute top-3 right-3 text-gray-300 hover:text-red-500 transition" title="この日課を削除"><i class="fas fa-times"></i></button>`;
+                    html += `<button onclick="window.removeTimetable('${jsArg(key)}')" class="absolute top-3 right-3 text-gray-300 hover:text-red-500 transition" title="この日課を削除"><i class="fas fa-times"></i></button>`;
                 }
 
                 html += `</div></div>`;
@@ -6127,23 +6531,23 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             let catHtml = `
                 <div class="flex items-center gap-2 bg-white p-2 border border-gray-200 rounded shadow-sm">
                     <div class="w-3 h-3 rounded-full bg-red-400 shrink-0"></div>
-                    <input type="text" id="set-cat-work" value="${cats.work}" class="flex-1 font-bold text-xs text-gray-700 outline-none border-b border-gray-300 focus:border-[#4a5f73] bg-transparent" placeholder="カテゴリー名">
+                    <input type="text" id="set-cat-work" value="${escapeHtml(cats.work)}" class="flex-1 font-bold text-xs text-gray-700 outline-none border-b border-gray-300 focus:border-[#4a5f73] bg-transparent" placeholder="カテゴリー名">
                 </div>
                 <div class="flex items-center gap-2 bg-white p-2 border border-gray-200 rounded shadow-sm">
                     <div class="w-3 h-3 rounded-full bg-green-400 shrink-0"></div>
-                    <input type="text" id="set-cat-jugyo" value="${cats.jugyo}" class="flex-1 font-bold text-xs text-gray-700 outline-none border-b border-gray-300 focus:border-[#4a5f73] bg-transparent" placeholder="カテゴリー名">
+                    <input type="text" id="set-cat-jugyo" value="${escapeHtml(cats.jugyo)}" class="flex-1 font-bold text-xs text-gray-700 outline-none border-b border-gray-300 focus:border-[#4a5f73] bg-transparent" placeholder="カテゴリー名">
                 </div>
                 <div class="flex items-center gap-2 bg-white p-2 border border-gray-200 rounded shadow-sm">
                     <div class="w-3 h-3 rounded-full bg-blue-400 shrink-0"></div>
-                    <input type="text" id="set-cat-club" value="${cats.club}" class="flex-1 font-bold text-xs text-gray-700 outline-none border-b border-gray-300 focus:border-[#4a5f73] bg-transparent" placeholder="カテゴリー名">
+                    <input type="text" id="set-cat-club" value="${escapeHtml(cats.club)}" class="flex-1 font-bold text-xs text-gray-700 outline-none border-b border-gray-300 focus:border-[#4a5f73] bg-transparent" placeholder="カテゴリー名">
                 </div>
                 <div class="flex items-center gap-2 bg-white p-2 border border-gray-200 rounded shadow-sm">
                     <div class="w-3 h-3 rounded-full bg-purple-400 shrink-0"></div>
-                    <input type="text" id="set-cat-student_council" value="${cats.student_council}" class="flex-1 font-bold text-xs text-gray-700 outline-none border-b border-gray-300 focus:border-[#4a5f73] bg-transparent" placeholder="カテゴリー名">
+                    <input type="text" id="set-cat-student_council" value="${escapeHtml(cats.student_council)}" class="flex-1 font-bold text-xs text-gray-700 outline-none border-b border-gray-300 focus:border-[#4a5f73] bg-transparent" placeholder="カテゴリー名">
                 </div>
                 <div class="flex items-center gap-2 bg-white p-2 border border-gray-200 rounded shadow-sm">
                     <div class="w-3 h-3 rounded-full bg-orange-400 shrink-0"></div>
-                    <input type="text" id="set-cat-private" value="${cats.private}" class="flex-1 font-bold text-xs text-gray-700 outline-none border-b border-gray-300 focus:border-[#4a5f73] bg-transparent" placeholder="カテゴリー名">
+                    <input type="text" id="set-cat-private" value="${escapeHtml(cats.private)}" class="flex-1 font-bold text-xs text-gray-700 outline-none border-b border-gray-300 focus:border-[#4a5f73] bg-transparent" placeholder="カテゴリー名">
                 </div>
             `;
             const catContainer = document.getElementById('settings-categories-container');
@@ -6192,7 +6596,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
             let baseHtml = `
             <div class="flex items-center gap-2 mb-2">
                 <select id="settings-pattern-select" class="border border-gray-300 rounded px-1.5 py-1 text-xs outline-none focus:border-[#4a5f73] font-bold text-gray-700 bg-white" onchange="window.changeSettingsPattern(this.value)">
-                    ${tempSettings.baseTimetablePatterns.map((p, i) => `<option value="${i}" ${i === activeIdx ? 'selected' : ''}>${p.name}</option>`).join('')}
+                    ${tempSettings.baseTimetablePatterns.map((p, i) => `<option value="${i}" ${i === activeIdx ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
                 </select>
                 <button onclick="window.addSettingsPattern()" class="text-[10px] bg-white border border-gray-300 text-gray-600 px-2 py-1 rounded hover:bg-gray-100 transition shadow-sm flex items-center gap-1"><i class="fas fa-plus"></i> 追加</button>
                 ${tempSettings.baseTimetablePatterns.length > 1 ? `<button onclick="window.removeSettingsPattern()" class="text-[10px] bg-white border border-gray-300 text-red-500 px-2 py-1 rounded hover:bg-red-50 transition shadow-sm flex items-center gap-1"><i class="fas fa-trash-alt"></i> 削除</button>` : ''}
@@ -6202,7 +6606,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 <div class="flex flex-col sm:flex-row gap-3">
                     <div>
                         <label class="block text-[9px] font-bold text-gray-500 mb-0.5">パターン名</label>
-                        <input type="text" id="settings-pattern-name" value="${activePat.name}" onchange="window.updatePatternName(this.value)" class="border border-gray-300 rounded px-1.5 py-1 text-xs outline-none w-40 focus:border-[#4a5f73] font-bold text-gray-800">
+                        <input type="text" id="settings-pattern-name" value="${escapeHtml(activePat.name)}" onchange="window.updatePatternName(this.value)" class="border border-gray-300 rounded px-1.5 py-1 text-xs outline-none w-40 focus:border-[#4a5f73] font-bold text-gray-800">
                     </div>
                     <div>
                         <label class="block text-[9px] font-bold text-gray-500 mb-0.5">適用期間</label>
@@ -6234,9 +6638,9 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                     
                     baseHtml += `<td class="border border-gray-200 p-0.5 bg-white align-top">
                         <div class="flex flex-col gap-0.5">
-                            <input type="text" id="base-tt-${day.d}-${pn}-cls" value="${clsVal}" list="class-list" placeholder="ｸﾗｽ" class="w-full outline-none p-0.5 text-[9px] sm:text-[10px] bg-gray-50 focus:bg-blue-50 border border-gray-200 rounded">
-                            <input type="text" id="base-tt-${day.d}-${pn}-sub" value="${subVal}" list="sub-list" placeholder="教科・内容" class="w-full outline-none p-0.5 text-[9px] sm:text-[10px] bg-gray-50 focus:bg-blue-50 border border-gray-200 rounded">
-                            <input type="text" id="base-tt-${day.d}-${pn}-memo" value="${memoVal}" placeholder="予定/ﾒﾓ" class="w-full outline-none p-0.5 text-[9px] sm:text-[10px] bg-gray-50 focus:bg-blue-50 border border-gray-200 rounded">
+                            <input type="text" id="base-tt-${day.d}-${pn}-cls" value="${escapeHtml(clsVal)}" list="class-list" placeholder="ｸﾗｽ" class="w-full outline-none p-0.5 text-[9px] sm:text-[10px] bg-gray-50 focus:bg-blue-50 border border-gray-200 rounded">
+                            <input type="text" id="base-tt-${day.d}-${pn}-sub" value="${escapeHtml(subVal)}" list="sub-list" placeholder="教科・内容" class="w-full outline-none p-0.5 text-[9px] sm:text-[10px] bg-gray-50 focus:bg-blue-50 border border-gray-200 rounded">
+                            <input type="text" id="base-tt-${day.d}-${pn}-memo" value="${escapeHtml(memoVal)}" placeholder="予定/ﾒﾓ" class="w-full outline-none p-0.5 text-[9px] sm:text-[10px] bg-gray-50 focus:bg-blue-50 border border-gray-200 rounded">
                         </div>
                     </td>`;
                 });
@@ -6335,7 +6739,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
         window.saveSettings = () => {
             window.syncTempSettingsFromDOM();
             globalSettings = JSON.parse(JSON.stringify(tempSettings));
-            globalSettings.updatedAt = Date.now();
+            globalSettings.updatedAt = nowStamp();
             safeSetItem('teacher_planner_settings', JSON.stringify(globalSettings));
             window.saveToFirebase();
             
@@ -6388,7 +6792,12 @@ window.handleCellClick = function(viewType, dateStr, hour) {
 
         window.exportCSV = () => {
             const cats = globalSettings.categories || DEFAULT_CATEGORIES;
-            const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            // = + - @ などで始まる文字は、Excelで数式として実行されないよう先頭に ' を付ける（数値は除く）
+            const esc = (v) => {
+                let text = String(v ?? '');
+                if (/^\s*[=+\-@＝＋－＠]/.test(text) && !/^[+-]?\d+(\.\d+)?$/.test(text)) text = "'" + text;
+                return `"${text.replace(/"/g, '""')}"`;
+            };
             const rows = [['日付', '種別', 'カテゴリ/時限', '開始', '終了', 'タイトル/教科', 'クラス/状態', '場所', 'メモ']];
 
             const dates = Object.keys(allPlanners).sort();
@@ -6460,6 +6869,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
 
             // --- 1. 月カレンダー（PC表示形式）の生成 ---
             if (incMonth) {
+                const tasksByDate = getTasksByDate();
                 let y = sY, m = sM - 1;
                 while (y < eY || (y === eY && m <= eM - 1)) {
                     const startDay = new Date(y, m, 1).getDay();
@@ -6489,23 +6899,23 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                         // 予定
                         let evs = (data.events ? [...data.events] : []).concat(getSpecialClassesAsEvents(dateStr));
                         evs.forEach(ev => {
-                            const loc = ev.location ? `<span class="ml-auto pl-1 opacity-75 shrink-0 truncate max-w-[40%]">${ev.location}</span>` : '';
+                            const loc = ev.location ? `<span class="ml-auto pl-1 opacity-75 shrink-0 truncate max-w-[40%]">${escapeHtml(ev.location)}</span>` : '';
                             if (ev.isAllDay) {
-                                itemsHtml += `<div class="rounded-sm px-1 text-[8px] font-bold border truncate flex items-center ${getEventColorClass(ev.category)}"><span class="truncate">${ev.title}</span>${loc}</div>`;
+                                itemsHtml += `<div class="rounded-sm px-1 text-[8px] font-bold border truncate flex items-center ${getEventColorClass(ev.category)}"><span class="truncate">${escapeHtml(ev.title)}</span>${loc}</div>`;
                             } else {
                                 const t = ev.start ? ev.start.split('T').pop().substring(0, 5) : '';
-                                itemsHtml += `<div class="px-0.5 text-[8px] font-bold text-gray-800 truncate flex items-center"><span class="text-gray-500 mr-0.5">${t}</span><span class="truncate">${ev.title}</span>${loc}</div>`;
+                                itemsHtml += `<div class="px-0.5 text-[8px] font-bold text-gray-800 truncate flex items-center"><span class="text-gray-500 mr-0.5">${escapeHtml(t)}</span><span class="truncate">${escapeHtml(ev.title)}</span>${loc}</div>`;
                             }
                         });
                         // タスク
-                        (data.reminders || []).forEach(t => {
-                            itemsHtml += `<div class="px-0.5 text-[8px] border border-gray-200 rounded bg-white truncate ${t.completed ? 'line-through text-gray-400' : 'text-[#4a5f73]'} font-bold">□ ${t.title}</div>`;
+                        (tasksByDate[dateStr] || []).forEach(t => {
+                            itemsHtml += `<div class="px-0.5 text-[8px] border border-gray-200 rounded bg-white truncate ${t.completed ? 'line-through text-gray-400' : 'text-[#4a5f73]'} font-bold">□ ${escapeHtml(t.title)}</div>`;
                         });
 
                         gridHtml += `
                             <div class="border-r border-b border-gray-300 p-0.5 flex flex-col overflow-hidden ${bg}">
                                 <div class="flex justify-between items-center text-[9px] font-bold mb-0.5">
-                                    <span class="text-[7px] text-red-500 truncate">${holiName && isCurM ? holiName : ''}</span>
+                                    <span class="text-[7px] text-red-500 truncate">${escapeHtml(holiName && isCurM ? holiName : '')}</span>
                                     <span class="${numCol}">${dateObj.getDate()}</span>
                                 </div>
                                 <div class="flex flex-col gap-0.5 overflow-hidden">${itemsHtml}</div>
@@ -6561,9 +6971,9 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                         if (periods.length > maxP) maxP = periods.length;
                         const lc = data.lessonCount !== undefined ? data.lessonCount : periods.length;
 
-                        headDays += `<th class="border border-gray-300 p-1 text-center bg-gray-50 ${isHoli ? 'text-red-500' : 'text-[#4a5f73]'}">${day.getMonth() + 1}/${day.getDate()} (${DAYS_STR[day.getDay()]})${holiName ? `<div class="text-[8px] font-normal">${holiName}</div>` : ''}</th>`;
-                        headTt += `<td class="border border-gray-300 p-0.5 text-center text-[9px] font-bold ${ttType === 'normal' ? 'bg-white' : (ttType === 'none' ? 'bg-gray-100 text-gray-500' : 'bg-red-100 text-red-800')}">${ttName}</td>`;
-                        headLc += `<td class="border border-gray-300 p-0.5 text-center text-[9px] font-bold bg-white">${lc}時間</td>`;
+                        headDays += `<th class="border border-gray-300 p-1 text-center bg-gray-50 ${isHoli ? 'text-red-500' : 'text-[#4a5f73]'}">${day.getMonth() + 1}/${day.getDate()} (${DAYS_STR[day.getDay()]})${holiName ? `<div class="text-[8px] font-normal">${escapeHtml(holiName)}</div>` : ''}</th>`;
+                        headTt += `<td class="border border-gray-300 p-0.5 text-center text-[9px] font-bold ${ttType === 'normal' ? 'bg-white' : (ttType === 'none' ? 'bg-gray-100 text-gray-500' : 'bg-red-100 text-red-800')}">${escapeHtml(ttName)}</td>`;
+                        headLc += `<td class="border border-gray-300 p-0.5 text-center text-[9px] font-bold bg-white">${escapeHtml(lc)}時間</td>`;
                     });
                     if (maxP === 0) maxP = 6;
 
@@ -6587,7 +6997,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                                     bodyHtml += `<td class="border border-gray-300 p-1 text-center bg-gray-100 text-gray-400 text-[9px] font-bold">カット</td>`;
                                 } else if (cData.title || cData.memo) {
                                     const col = cData.category ? getEventColorClass(cData.category) : 'bg-yellow-50 text-yellow-800';
-                                    bodyHtml += `<td class="border border-gray-300 p-1 text-center text-[9px] ${col}"><div class="font-bold whitespace-normal break-words">${cData.title || ''}</div>${cData.memo ? `<div class="text-[8px] opacity-80 truncate">${cData.memo}</div>` : ''}</td>`;
+                                    bodyHtml += `<td class="border border-gray-300 p-1 text-center text-[9px] ${col}"><div class="font-bold whitespace-normal break-words">${escapeHtml(cData.title || '')}</div>${cData.memo ? `<div class="text-[8px] opacity-80 truncate">${escapeHtml(cData.memo)}</div>` : ''}</td>`;
                                 } else {
                                     bodyHtml += `<td class="border border-gray-300 p-1"></td>`;
                                 }
@@ -6612,7 +7022,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                                 }
                                 const col = getClassColorClass(cData.cls, cData.sub, cData.isSelfStudy);
                                 const isChanged = (cData.sourceDay !== day.getDay()) || (cData.sourcePeriod !== (pIdx + 1));
-                                const badge = `<span class="inline-block px-1 text-[8px] font-bold rounded border mr-1 ${isChanged ? 'bg-orange-100 text-orange-800 border-orange-300' : 'bg-white text-[#4a5f73] border-gray-200'}">${DAYS_STR[cData.sourceDay]}${cData.sourcePeriod}</span>`;
+                                const badge = `<span class="inline-block px-1 text-[8px] font-bold rounded border mr-1 ${isChanged ? 'bg-orange-100 text-orange-800 border-orange-300' : 'bg-white text-[#4a5f73] border-gray-200'}">${DAYS_STR[cData.sourceDay]}${escapeHtml(cData.sourcePeriod)}</span>`;
                                 let techCnt = '';
                                 if (String(cData.sub).trim() === '技術') {
                                     const cnt = techCountsMap[`${dStr}_${p.id}`] || 0;
@@ -6622,9 +7032,9 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                                 bodyHtml += `
                                     <td class="border border-gray-300 p-1 align-top ${col}">
                                         <div class="mb-0.5">${badge}${techCnt}</div>
-                                        <div class="font-bold text-[10px] whitespace-normal break-words leading-tight">${cData.cls || ''} ${cData.sub || ''}</div>
+                                        <div class="font-bold text-[10px] whitespace-normal break-words leading-tight">${escapeHtml(cData.cls || '')} ${escapeHtml(cData.sub || '')}</div>
                                         ${cData.isSelfStudy ? `<div class="text-[8px] font-bold text-yellow-800">スキップ</div>` : ''}
-                                        ${cData.memo ? `<div class="text-[8px] text-gray-600 whitespace-normal break-words mt-0.5">${cData.memo}</div>` : ''}
+                                        ${cData.memo ? `<div class="text-[8px] text-gray-600 whitespace-normal break-words mt-0.5">${escapeHtml(cData.memo)}</div>` : ''}
                                     </td>`;
                             });
                         }
@@ -6678,8 +7088,23 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                     try {
                         const data = JSON.parse(e.target.result);
                         if (data.planners && data.settings) {
-                            const now = Date.now();
-                            
+                            const now = nowStamp();
+
+                            // バックアップにない項目は「削除した」と記録する（しないと同期で戻ってしまう）
+                            for (const k in allPlanners) {
+                                if (!data.planners[k]) data.planners[k] = { classes: {}, reminders: [], events: [] };
+                            }
+                            const addDeleted = (list, current) => {
+                                const ids = new Set((list || []).map(x => x.id));
+                                return (list || []).concat(current.filter(x => !ids.has(x.id)).map(x => ({ id: x.id, isDeleted: true })));
+                            };
+                            data.memos = addDeleted(data.memos, allMemos);
+                            data.folders = addDeleted(data.folders, allFolders);
+                            if (!data.unitPlans || Array.isArray(data.unitPlans)) data.unitPlans = {};
+                            for (const k in allUnitPlans) {
+                                if (!data.unitPlans[k]) data.unitPlans[k] = { grade: allUnitPlans[k].grade, subject: allUnitPlans[k].subject, plans: [] };
+                            }
+
                             for (const dateKey in data.planners) {
                                 data.planners[dateKey].updatedAt = now;
                             }
@@ -6711,6 +7136,12 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                             safeSetItem('teacher_planner_unit_plans', JSON.stringify(allUnitPlans));
                             
                             window.saveToFirebase();
+                            if (saveState.localFailedKeys.size > 0) {
+                                // 端末に保存できていないまま再読み込みすると、復元した内容が失われる
+                                window.renderCurrentView();
+                                alert('データを読み込みましたが、この端末に保存できませんでした。\n画面下の警告を確認してください。');
+                                return;
+                            }
                             alert('データの復元が完了しました。画面を再読み込みします。');
                             location.reload();
                         } else {
@@ -7141,7 +7572,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                             }
                         });
                         if (isChanged) {
-                            allUnitPlans[planKey].updatedAt = Date.now();
+                            allUnitPlans[planKey].updatedAt = nowStamp();
                             window.saveUnitPlan(false);
                         }
                     }
@@ -7309,7 +7740,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 }
                 
                 if (isChanged) {
-                    allUnitPlans[planKey].updatedAt = Date.now();
+                    allUnitPlans[planKey].updatedAt = nowStamp();
                     window.saveUnitPlan(false);
                     window.renderUnitPlanView();
                 }
@@ -7398,7 +7829,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 if (plans[rowIdx][field] !== textVal) {
                     window.saveStateToHistory();
                     plans[rowIdx][field] = textVal;
-                    allUnitPlans[planKey].updatedAt = Date.now();
+                    allUnitPlans[planKey].updatedAt = nowStamp();
                     window.saveUnitPlan(false);
                 }
             }
@@ -7425,7 +7856,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 if (currentDisplayVal !== textVal) {
                     window.saveStateToHistory();
                     plans[rowIdx].classMemos[clsName] = textVal;
-                    allUnitPlans[planKey].updatedAt = Date.now();
+                    allUnitPlans[planKey].updatedAt = nowStamp();
 
                     // 週案簿の授業メモにも反映（リンク）
                     if (linkedDateStr && linkedPeriodId) {
@@ -7471,7 +7902,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
 
             const plans = allUnitPlans[planKey].plans;
             plans.push({ hour: plans.length + 1, task: "", activity: "", note: "" });
-            allUnitPlans[planKey].updatedAt = Date.now();
+            allUnitPlans[planKey].updatedAt = nowStamp();
             
             // 行が追加されたら、追加された行のページをアクティブにする
             window.currentUnitPlanPage = Math.floor((plans.length - 1) / 10);
@@ -7496,7 +7927,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 const plans = allUnitPlans[planKey].plans;
                 plans.splice(idx, 1);
                 plans.forEach((p, i) => { p.hour = i + 1; });
-                allUnitPlans[planKey].updatedAt = Date.now();
+                allUnitPlans[planKey].updatedAt = nowStamp();
                 
                 // ページ数が減った場合の補正
                 const totalPages = Math.max(1, Math.ceil(plans.length / 10));
@@ -7556,7 +7987,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                 allUnitPlans[planKey] = {
                     grade: grade,
                     subject: sub,
-                    updatedAt: Date.now(),
+                    updatedAt: 0, // 自動で作る初期値なので、クラウドに本物があればそちらを優先する
                     plans: [
                         { hour: 1, task: "新しい単元の学習課題", activity: "主な学習活動・内容", note: "評価規準や準備物など" }
                     ]
@@ -7880,7 +8311,7 @@ window.handleCellClick = function(viewType, dateStr, hour) {
                                 <div contenteditable="true"
                                      class="flex-1 min-w-0 p-1 text-[9px] sm:text-[11px] text-gray-700 outline-none focus:bg-blue-50/40 break-words whitespace-pre-wrap text-left"
                                      onclick="event.stopPropagation()"
-                                     onblur="window.updateUnitPlanClassMemo('${planKey}', ${idx}, '${clsName}', '${linkedDate}', '${linkedPeriod}', this)">${displayMemo}</div>
+                                     onblur="window.updateUnitPlanClassMemo('${jsArg(planKey)}', ${idx}, '${jsArg(clsName)}', '${jsArg(linkedDate)}', '${jsArg(linkedPeriod)}', this)">${escapeHtml(displayMemo)}</div>
                             </div>
                         </td>
                     `;
@@ -7888,18 +8319,18 @@ window.handleCellClick = function(viewType, dateStr, hour) {
 
                 html += `
                     <tr class="hover:bg-blue-50/30 transition-colors group">
-                        <td class="border border-gray-300 p-1 sm:p-2 text-center font-bold text-[#4a5f73] text-[10px] sm:text-sm align-middle bg-gray-50 shrink-0 align-top">${plan.hour}</td>
+                        <td class="border border-gray-300 p-1 sm:p-2 text-center font-bold text-[#4a5f73] text-[10px] sm:text-sm align-middle bg-gray-50 shrink-0 align-top">${escapeHtml(plan.hour)}</td>
                         <td class="border border-gray-300 p-0 align-top relative h-[1px]">
                             <div contenteditable="true"
                                  class="w-full h-full min-h-[44px] sm:min-h-[60px] p-1 sm:p-2 text-[10px] sm:text-xs text-gray-800 outline-none focus:bg-blue-50/40 break-words whitespace-pre-wrap text-left"
                                  data-row-idx="${idx}" data-col-idx="0"
                                  onclick="event.stopPropagation()"
-                                 onblur="window.updateUnitPlanCell('${planKey}', ${idx}, 'task', this)">${plan.task || ''}</div>
+                                 onblur="window.updateUnitPlanCell('${jsArg(planKey)}', ${idx}, 'task', this)">${escapeHtml(plan.task || '')}</div>
                         </td>
                         ${progressColsHtml}
                         <td class="border border-gray-300 p-1 text-center align-middle shrink-0 bg-gray-50">
                             <div class="flex flex-col items-center gap-1">
-                                <button onclick="window.removeUnitPlanRow('${planKey}', ${idx})" class="text-gray-300 hover:text-red-500 transition p-1 opacity-0 group-hover:opacity-100" title="この行を削除"><i class="fas fa-trash-alt text-[10px]"></i></button>
+                                <button onclick="window.removeUnitPlanRow('${jsArg(planKey)}', ${idx})" class="text-gray-300 hover:text-red-500 transition p-1 opacity-0 group-hover:opacity-100" title="この行を削除"><i class="fas fa-trash-alt text-[10px]"></i></button>
                             </div>
                         </td>
                     </tr>
